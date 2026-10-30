@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: transparent; color: #FBFBFE; overflow: hidden; }
+  #chrome-shell { background: #1C1B22; width: 100vw; border-bottom: 1px solid #15141A; }
+
+  /* Tabs Strip (Firefox Proton Style) */
+  #tab-strip {
+    display: flex; align-items: center; height: 38px; padding: 4px 8px 0 8px; gap: 4px;
+    background: #1C1B22; overflow-x: auto;
+  }
+  .tab {
+    display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px;
+    border-radius: 8px; background: transparent; color: #CFCFD8; font-size: 12px;
+    min-width: 120px; max-width: 210px; cursor: pointer; transition: background 0.12s;
+  }
+  .tab:hover { background: #2B2A33; color: #FBFBFE; }
+  .tab.active { background: #42414D; color: #FBFBFE; font-weight: 600; }
+  .tab-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab-close {
+    width: 18px; height: 18px; border-radius: 4px; display: flex; align-items: center;
+    justify-content: center; font-size: 11px; color: #CFCFD8;
+  }
+  .tab-close:hover { background: #5B5B66; color: #FFF; }
+  #btn-add-tab {
+    width: 28px; height: 28px; border-radius: 6px; border: none; background: transparent;
+    color: #FBFBFE; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  #btn-add-tab:hover { background: #2B2A33; }
+
+  /* Navigation Bar */
+  #nav-bar {
+    display: flex; align-items: center; height: 42px; padding: 0 8px; gap: 6px;
+    background: #2B2A33;
+  }
+  .icon-btn {
+    width: 30px; height: 30px; border-radius: 6px; border: none; background: transparent;
+    color: #FBFBFE; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .icon-btn:hover { background: #52525E; }
+  .icon-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  #url-input {
+    flex: 1; height: 30px; background: #1C1B22; color: #FBFBFE; border: 1px solid #52525E;
+    border-radius: 8px; padding: 0 12px; font-size: 13px; outline: none; user-select: text;
+  }
+  #url-input:focus { border: 2px solid #00DDFF; background: #15141A; }
+
+  .pill-btn {
+    height: 30px; padding: 0 10px; border-radius: 6px; border: none; font-size: 12px;
+    font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; color: #FFF;
+  }
+  #btn-disguise { background: #42414D; color: #FBFBFE; }
+  #btn-disguise:hover { background: #52525E; }
+  #btn-stealth.on { background: #1E7E34; }
+  #btn-stealth.off { background: #C82333; }
+  #btn-update { background: #0060DF; display: none; }
+
+  /* Bookmarks Bar */
+  #bookmarks-bar {
+    display: flex; align-items: center; height: 28px; padding: 0 10px; gap: 6px;
+    background: #2B2A33; border-top: 1px solid #1C1B22; overflow-x: auto;
+  }
+  #bookmarks-bar.hidden { display: none; }
+  .bm-item {
+    padding: 3px 8px; border-radius: 5px; font-size: 12px; color: #CFCFD8;
+    background: transparent; border: none; cursor: pointer; white-space: nowrap;
+  }
+  .bm-item:hover { background: #52525E; color: #FBFBFE; }
+
+  /* Full-Window Modal Overlay */
+  #modal-backdrop {
+    display: none; position: fixed; inset: 0; background: rgba(13, 17, 23, 0.88);
+    align-items: center; justify-content: center; z-index: 100;
+  }
+  #modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: #202127; border: 1px solid #42414D; border-radius: 10px;
+    width: 560px; max-height: 86vh; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.6);
+  }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 700; color: #00DDFF; }
+  .section { border: 1px solid #383842; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .section-title { font-size: 12px; font-weight: 700; color: #00DDFF; text-transform: uppercase; letter-spacing: 0.5px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+  select, input[type="text"] {
+    background: #2B2A33; color: #FBFBFE; border: 1px solid #52525E; border-radius: 6px;
+    padding: 5px 10px; font-size: 13px; outline: none;
+  }
+  .btn-primary { background: #0060DF; color: #FFF; border: none; padding: 7px 16px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+  .btn-secondary { background: #42414D; color: #FBFBFE; border: none; padding: 7px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+  .btn-danger { background: #C82333; color: #FFF; border: none; padding: 7px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+  #history-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+  .hist-row { padding: 6px 8px; border-radius: 6px; background: #2B2A33; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; }
+  .hist-row:hover { background: #42414D; }
+</style>
+</head>
+<body>
+<div id="chrome-shell">
+  <div id="tab-strip">
+    <div id="tabs-container" style="display:flex;gap:4px;"></div>
+    <button id="btn-add-tab" title="New Tab (Ctrl+T)" onclick="send('new_tab')">
+      <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+  </div>
+
+  <div id="nav-bar">
+    <button class="icon-btn" title="Back" onclick="send('back')">
+      <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <button class="icon-btn" title="Forward" onclick="send('forward')">
+      <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+    </button>
+    <button class="icon-btn" title="Reload" onclick="send('reload')">
+      <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+    </button>
+    <button class="icon-btn" title="Home" onclick="send('home')">
+      <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    </button>
+
+    <input id="url-input" type="text" placeholder="Search with Google or enter address..." onkeydown="if(event.key==='Enter') send('navigate', {url: this.value})" />
+
+    <button class="icon-btn" title="Bookmark this page" onclick="send('add_bookmark')">
+      <svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+    </button>
+    <button class="icon-btn" title="Browsing History" onclick="openModal('history')">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    </button>
+    <button class="icon-btn" title="Settings & Preferences" onclick="openModal('settings')">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+
+    <button id="btn-update" class="pill-btn" onclick="send('open_update')">⬇️ Update Available</button>
+    <button id="btn-disguise" class="pill-btn" onclick="openModal('settings')">📐 <span id="disguise-label">AutoCAD Mode</span></button>
+    <button id="btn-stealth" class="pill-btn on" onclick="send('toggle_stealth')">🛡️ <span id="stealth-label">Stealth: ON</span></button>
+  </div>
+
+  <div id="bookmarks-bar"></div>
+</div>
+
+<!-- Settings & History Modal Overlay -->
+<div id="modal-backdrop">
+  <div id="modal-settings" class="modal-card" style="display:none;">
+    <div class="modal-header">
+      <span>⚙️ Browser Settings & Stealth Preferences</span>
+      <button class="btn-secondary" onclick="closeModal()">✕</button>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🛡️ Stealth & Taskbar Disguise</div>
+      <label class="row">
+        <span>Taskbar Icon & Window Title Preset:</span>
+        <select id="cfg-disguise" onchange="applyLiveSettings()">
+          <option value="autocad">Autodesk AutoCAD 2026</option>
+          <option value="excel">Microsoft Excel</option>
+          <option value="vscode">Visual Studio Code</option>
+          <option value="notepad">Windows Notepad</option>
+          <option value="dynamic">Standard Browser Title</option>
+        </select>
+      </label>
+      <label class="row">
+        <span>👻 Ghost Taskbar Mode (Hide from Taskbar & Alt+Tab):</span>
+        <input type="checkbox" id="cfg-ghost" onchange="applyLiveSettings()" />
+      </label>
+      <label class="row">
+        <span>Window Opacity (<span id="lbl-opacity">100</span>%):</span>
+        <input type="range" id="cfg-opacity" min="35" max="100" value="100" oninput="document.getElementById('lbl-opacity').innerText=this.value; applyLiveSettings()" />
+      </label>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🌐 General & Search Engine</div>
+      <label class="row">
+        <span>Home Page URL:</span>
+        <input type="text" id="cfg-home" value="https://www.google.com" style="width:260px;" />
+      </label>
+      <label class="row">
+        <span>Default Search Engine:</span>
+        <select id="cfg-search">
+          <option value="Google">Google</option>
+          <option value="DuckDuckGo">DuckDuckGo</option>
+          <option value="Brave">Brave Search</option>
+          <option value="Bing">Bing</option>
+        </select>
+      </label>
+      <label class="row">
+        <span>Show Bookmarks Toolbar:</span>
+        <input type="checkbox" id="cfg-bmbar" checked onchange="applyLiveSettings()" />
+      </label>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🔄 Updates & Data Storage (%LOCALAPPDATA%)</div>
+      <div class="row" style="gap:8px; justify-content:flex-start;">
+        <button class="btn-secondary" onclick="send('check_updates')">🔄 Check GitHub Updates</button>
+        <button class="btn-danger" onclick="send('clear_history')">🗑️ Clear History</button>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button class="btn-primary" onclick="saveSettings()">Save & Close</button>
+    </div>
+  </div>
+
+  <div id="modal-history" class="modal-card" style="display:none;">
+    <div class="modal-header">
+      <span>🕒 Browsing History</span>
+      <button class="btn-secondary" onclick="closeModal()">✕</button>
+    </div>
+    <div id="history-list"></div>
+    <div style="display:flex; justify-content:space-between;">
+      <button class="btn-danger" onclick="send('clear_history')">Clear All History</button>
+      <button class="btn-primary" onclick="closeModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  function send(cmd, payload = {}) {
+    window.ipc.postMessage(JSON.stringify({ cmd, ...payload }));
+  }
+
+  function openModal(which) {
+    send('set_overlay', { open: true });
+    document.getElementById('modal-backdrop').classList.add('open');
+    document.getElementById('modal-settings').style.display = which === 'settings' ? 'flex' : 'none';
+    document.getElementById('modal-history').style.display = which === 'history' ? 'flex' : 'none';
+  }
+
+  function closeModal() {
+    document.getElementById('modal-backdrop').classList.remove('open');
+    send('set_overlay', { open: false });
+  }
+
+  function applyLiveSettings() {
+    send('update_settings', {
+      disguise_mode: document.getElementById('cfg-disguise').value,
+      ghost_taskbar: document.getElementById('cfg-ghost').checked,
+      opacity: parseInt(document.getElementById('cfg-opacity').value, 10),
+      home_url: document.getElementById('cfg-home').value,
+      search_engine: document.getElementById('cfg-search').value,
+      show_bookmarks_bar: document.getElementById('cfg-bmbar').checked
+    });
+  }
+
+  function saveSettings() {
+    applyLiveSettings();
+    closeModal();
+  }
+
+  window.updateUI = function(state) {
+    // Render tabs
+    const tc = document.getElementById('tabs-container');
+    tc.innerHTML = '';
+    state.tabs.forEach(t => {
+      const div = document.createElement('div');
+      div.className = 'tab' + (t.id === state.active_tab ? ' active' : '');
+      div.onclick = () => send('switch_tab', { id: t.id });
+      const span = document.createElement('span');
+      span.className = 'tab-title';
+      span.textContent = t.title || 'New Tab';
+      const cls = document.createElement('span');
+      cls.className = 'tab-close';
+      cls.textContent = '✕';
+      cls.onclick = (e) => { e.stopPropagation(); send('close_tab', { id: t.id }); };
+      div.appendChild(span);
+      div.appendChild(cls);
+      tc.appendChild(div);
+    });
+
+    // Update address bar if not focused
+    const urlInput = document.getElementById('url-input');
+    if (document.activeElement !== urlInput && state.active_url) {
+      urlInput.value = state.active_url;
+    }
+
+    // Stealth button
+    const sb = document.getElementById('btn-stealth');
+    sb.className = 'pill-btn ' + (state.stealth ? 'on' : 'off');
+    document.getElementById('stealth-label').textContent = state.stealth ? 'Stealth: ON' : 'Stealth: OFF';
+
+    // Disguise label
+    const labels = { autocad: 'AutoCAD Mode', excel: 'Excel Mode', vscode: 'VS Code Mode', notepad: 'Notepad Mode', dynamic: 'Standard Mode' };
+    document.getElementById('disguise-label').textContent = state.settings.ghost_taskbar ? 'Ghost Taskbar' : (labels[state.settings.disguise_mode] || 'AutoCAD Mode');
+
+    // Bookmarks bar
+    const bmb = document.getElementById('bookmarks-bar');
+    bmb.className = state.settings.show_bookmarks_bar ? '' : 'hidden';
+    bmb.innerHTML = '';
+    state.bookmarks.forEach((bm, idx) => {
+      const b = document.createElement('button');
+      b.className = 'bm-item';
+      b.textContent = bm.title;
+      b.title = bm.url + ' (Right-click to delete)';
+      b.onclick = () => send('navigate', { url: bm.url });
+      b.oncontextmenu = (e) => { e.preventDefault(); send('remove_bookmark', { index: idx }); };
+      bmb.appendChild(b);
+    });
+
+    // Sync settings inputs
+    document.getElementById('cfg-disguise').value = state.settings.disguise_mode;
+    document.getElementById('cfg-ghost').checked = state.settings.ghost_taskbar;
+    document.getElementById('cfg-opacity').value = state.settings.opacity;
+    document.getElementById('lbl-opacity').innerText = state.settings.opacity;
+    document.getElementById('cfg-home').value = state.settings.home_url;
+    document.getElementById('cfg-search').value = state.settings.search_engine;
+    document.getElementById('cfg-bmbar').checked = state.settings.show_bookmarks_bar;
+
+    // History list
+    const hl = document.getElementById('history-list');
+    hl.innerHTML = '';
+    state.history.forEach(h => {
+      const r = document.createElement('div');
+      r.className = 'hist-row';
+      r.innerHTML = `<span><b>${h.title}</b> — ${h.url}</span><span style="color:#8B949E">${h.time}</span>`;
+      r.onclick = () => { closeModal(); send('navigate', { url: h.url }); };
+      hl.appendChild(r);
+    });
+
+    // Update badge
+    if (state.update_version) {
+      const ub = document.getElementById('btn-update');
+      ub.style.display = 'flex';
+      ub.textContent = '⬇️ Update v' + state.update_version;
+    }
+  };
+</script>
+</body>
+</html>

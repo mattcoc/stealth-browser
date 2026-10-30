@@ -1,4 +1,4 @@
-name: Build & Publish Windows Release
+name: Build & Publish Windows Release (Rust & Python)
 
 on:
   push:
@@ -10,32 +10,25 @@ permissions:
   contents: write
 
 jobs:
-  build-windows:
+  build-rust-and-python:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - name: Install Rust Stable Toolchain
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Install dependencies & PyInstaller
+      - name: Build Native Rust Executable (StealthBrowser-Rust-x64.exe)
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller pillow
+          cargo build --release
+          Copy-Item "target/release/StealthBrowser.exe" "StealthBrowser-Rust-x64.exe"
 
-      - name: Build Standalone Executable with PyInstaller
-        run: |
-          pyinstaller --noconfirm --onedir --windowed --name "StealthBrowser" --icon "assets/autocad.ico" browser.py
-          Compress-Archive -Path "dist/StealthBrowser/*" -DestinationPath "StealthBrowser-Standalone-Windows-x64.zip"
-
-      - name: Upload Standalone Bundle to GitHub Release
+      - name: Upload Executables to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
             StealthBrowser.exe
-            StealthBrowser-Standalone-Windows-x64.zip
+            StealthBrowser-Rust-x64.exe
           generate_release_notes: true

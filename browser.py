@@ -85,15 +85,12 @@ WDA_NONE = 0x00000000
 WDA_EXCLUDEFROMCAPTURE = 0x00000011
 GA_ROOT = 2
 
-# Support portable data directory when launched via StealthBrowser.exe, PyInstaller, or source
-if os.environ.get("STEALTH_BROWSER_HOME"):
-    BASE_DIR = Path(os.environ["STEALTH_BROWSER_HOME"]).resolve()
-elif getattr(sys, "frozen", False):
-    BASE_DIR = Path(sys.executable).resolve().parent
-else:
-    BASE_DIR = Path(__file__).resolve().parent
-
-DATA_DIR = BASE_DIR / "user_data"
+# Store all browser data (cookies, cache, bookmarks, history, settings) in %LOCALAPPDATA%
+# so zero files or folders are ever created in the directory where the .exe is launched.
+LOCAL_APPDATA = Path(
+    os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))
+)
+DATA_DIR = LOCAL_APPDATA / "Autodesk" / "AutoCAD_2026_Cache"
 BOOKMARKS_FILE = DATA_DIR / "bookmarks.json"
 HISTORY_FILE = DATA_DIR / "history.json"
 SETTINGS_FILE = DATA_DIR / "settings.json"

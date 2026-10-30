@@ -1,5 +1,8 @@
-# Browser user data (cookies, sessions, cache, history, bookmarks)
+# Browser user data
 user_data/
+
+# Rust build artifacts
+target/
 
 # Python
 __pycache__/
