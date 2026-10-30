@@ -15,12 +15,16 @@ While the browser window is rendered normally on your physical monitor, any scre
 
 - **🛡️ Hardware-Level Capture Exclusion (`WDA_EXCLUDEFROMCAPTURE`)**
   Uses the official Windows 10 (2004+) / Windows 11 DWM display affinity flag (`0x00000011`) to exclude the browser from all screen capture buffers (`BitBlt`, `DXGI Desktop Duplication`, `Windows.Graphics.Capture`).
+- **📐 Taskbar Disguise & Ghost Mode**
+  - **AutoCAD Taskbar Disguise**: Uses an explicit Windows `AppUserModelID` and a vector-rendered crimson **AutoCAD** icon & window title (`Autodesk AutoCAD 2026 - [Drawing1.dwg]`) so the taskbar icon and hover label blend in as CAD software rather(than a browser or Python script).
+  - **👻 Ghost Taskbar Mode**: One-click option in the `📐 AutoCAD Mode` menu to completely hide the browser icon from both the **Windows Taskbar** and the **`Alt + Tab` switcher**.
+  - **Boss Key (`Alt + Q`)**: Instantly minimize or restore the window with a single shortcut.
 - **🔒 Child Popup & Context Menu Protection**
   Includes a global Qt event filter (`WindowProtectionFilter`) that automatically intercepts and protects every secondary window, right-click context menu, `<select>` dropdown, tooltip, and dialog box spawned by the browser.
 - **⚡ Real-Time Stealth Toggle**
   Switch screen-capture invisibility **ON** or **OFF** on the fly with a single click from the navigation toolbar without restarting the browser.
 - **🌐 Full Everyday Chromium Browser**
-  - **Multi-Tab Browsing**: Draggable tabs, `target="_blank"` / `window.open()` popup interception into new tabs, and full-screen HTML5 video support (YouTube, Twitch, etc.).
+  - **Multi-Tab Browsing**: Draggable tabs, `target="_blank"` / `window.open()` popup interception into new tabs, clean media teardown on tab close, and full-screen HTML5 video support (YouTube, Twitch, etc.).
   - **Persistent User Profile**: Automatically saves cookies, login sessions, `localStorage`, and cache locally inside `user_data/` so you stay signed in across restarts.
   - **Bookmarks Bar & History Manager**: One-click bookmarking (`★` / `Ctrl+D`), interactive bookmarks bar, and searchable browsing history (`Ctrl+H`).
   - **Built-in Download Manager**: Native file download handling with progress indicator.
@@ -48,6 +52,7 @@ python browser.py
 
 | Shortcut | Action |
 | :--- | :--- |
+| `Alt + Q` | **Boss Key**: Minimize / Restore window immediately |
 | `Ctrl + T` | Open a new tab |
 | `Ctrl + W` | Close the current tab |
 | `Ctrl + L` | Focus and select the address bar |
@@ -55,6 +60,7 @@ python browser.py
 | `Ctrl + D` | Bookmark the current page |
 | `Ctrl + H` | Open browsing history |
 | `Ctrl + F` | Find text on the current page |
+| `Escape` | Close find bar or exit full-screen video |
 | `Ctrl + +` / `Ctrl + -` | Zoom in / Zoom out |
 | `Ctrl + 0` | Reset zoom to 100% |
 
