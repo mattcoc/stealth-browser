@@ -3,6 +3,7 @@ import json
 import math
 import os
 import sys
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -12,7 +13,19 @@ from urllib.parse import quote_plus
 os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox")
 
-from PyQt6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, QStandardPaths, Qt, QTimer, QUrl
+from PyQt6.QtCore import (
+    QEvent,
+    QObject,
+    QPointF,
+    QRectF,
+    QSize,
+    QStandardPaths,
+    Qt,
+    QThread,
+    QTimer,
+    QUrl,
+    pyqtSignal,
+)
 from PyQt6.QtGui import (
     QAction,
     QColor,
@@ -61,12 +74,25 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+# Application Metadata & Update Endpoint
+APP_VERSION = "1.0.0"
+GITHUB_REPO = "mattcoc/stealth-browser"
+GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+GITHUB_RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases/latest"
+
 # Win32 Constants
 WDA_NONE = 0x00000000
 WDA_EXCLUDEFROMCAPTURE = 0x00000011
 GA_ROOT = 2
 
-BASE_DIR = Path(__file__).resolve().parent
+# Support portable data directory when launched via StealthBrowser.exe, PyInstaller, or source
+if os.environ.get("STEALTH_BROWSER_HOME"):
+    BASE_DIR = Path(os.environ["STEALTH_BROWSER_HOME"]).resolve()
+elif getattr(sys, "frozen", False):
+    BASE_DIR = Path(sys.executable).resolve().parent
+else:
+    BASE_DIR = Path(__file__).resolve().parent
+
 DATA_DIR = BASE_DIR / "user_data"
 BOOKMARKS_FILE = DATA_DIR / "bookmarks.json"
 HISTORY_FILE = DATA_DIR / "history.json"
@@ -117,7 +143,67 @@ DEFAULT_SETTINGS = {
     "ghost_taskbar_on_startup": False,
     "window_opacity": 100,
     "show_bookmarks_bar": True,
+    "check_updates_on_startup": True,
 }
+
+
+def parse_version(version_str: str) -> tuple:
+    """Converts a version string like 'v1.2.3' into a comparable integer tuple (1, 2, 3)."""
+    cleaned = version_str.strip().lstrip("vV").split("-")[0]
+    parts = []
+    for p in cleaned.split("."):
+        try:
+            parts.append(int(p))
+        except ValueError:
+            parts.append(0)
+    return tuple(parts or [0])
+
+
+class UpdateCheckerThread(QThread):
+    """
+    Background worker that checks GitHub Releases API for a newer version of Stealth Browser
+    without blocking the UI thread.
+    """
+
+    update_found = pyqtSignal(str, str, str)  # (latest_version, download_url, release_notes)
+    up_to_date = pyqtSignal(str)              # (current_version)
+    check_failed = pyqtSignal(str)            # (error_message)
+
+    def run(self):
+        try:
+            req = urllib.request.Request(
+                GITHUB_RELEASES_API,
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": f"StealthBrowser/{APP_VERSION}",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+
+            tag_name = data.get("tag_name", "")
+            if not tag_name:
+                self.check_failed.emit("No release tags found on GitHub.")
+                return
+
+            remote_ver = parse_version(tag_name)
+            local_ver = parse_version(APP_VERSION)
+
+            # Find direct .exe or .zip asset URL if attached to the release
+            download_url = data.get("html_url", GITHUB_RELEASES_PAGE)
+            for asset in data.get("assets", []):
+                name = asset.get("name", "").lower()
+                if name.endswith((".exe", ".zip")):
+                    download_url = asset.get("browser_download_url", download_url)
+                    break
+
+            notes = data.get("body", "") or "A new version of Stealth Browser is available."
+            if remote_ver > local_ver:
+                self.update_found.emit(tag_name.lstrip("vV"), download_url, notes)
+            else:
+                self.up_to_date.emit(APP_VERSION)
+        except Exception as e:
+            self.check_failed.emit(str(e))
 
 
 def set_process_app_id(app_id: str = "Autodesk.AutoCAD.2026.Stealth") -> None:
@@ -180,13 +266,11 @@ def create_disguise_icon(preset: str = "autocad") -> QIcon:
             painter.setBrush(grad)
             painter.drawRoundedRect(rect, radius, radius)
 
-            # Grid lines
             painter.setPen(QPen(QColor(255, 255, 255, 45), max(1.0, s * 0.02)))
             painter.drawLine(QPointF(s * 0.25, s * 0.35), QPointF(s * 0.75, s * 0.35))
             painter.drawLine(QPointF(s * 0.25, s * 0.50), QPointF(s * 0.75, s * 0.50))
             painter.drawLine(QPointF(s * 0.25, s * 0.65), QPointF(s * 0.75, s * 0.65))
 
-            # Bold 'X'
             pen_x = QPen(QColor("#FFFFFF"), max(2.0, s * 0.11), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
             painter.setPen(pen_x)
             painter.drawLine(QPointF(s * 0.30, s * 0.26), QPointF(s * 0.70, s * 0.74))
@@ -288,7 +372,6 @@ def create_disguise_icon(preset: str = "autocad") -> QIcon:
     return icon
 
 
-# Backwards-compatible alias
 def create_autocad_icon() -> QIcon:
     return create_disguise_icon("autocad")
 
@@ -384,7 +467,6 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
         p.drawPath(hands)
 
     elif name == "settings":
-        # Firefox gear / cog icon
         cx, cy = s * 0.50, s * 0.50
         p.drawEllipse(QRectF(cx - s * 0.14, cy - s * 0.14, s * 0.28, s * 0.28))
         p.drawEllipse(QRectF(cx - s * 0.27, cy - s * 0.27, s * 0.54, s * 0.54))
@@ -393,6 +475,16 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
             p1 = QPointF(cx + s * 0.27 * math.cos(angle), cy + s * 0.27 * math.sin(angle))
             p2 = QPointF(cx + s * 0.36 * math.cos(angle), cy + s * 0.36 * math.sin(angle))
             p.drawLine(p1, p2)
+
+    elif name == "update":
+        # Download / Update arrow icon
+        p.drawLine(QPointF(s * 0.50, s * 0.18), QPointF(s * 0.50, s * 0.66))
+        chevron = QPainterPath()
+        chevron.moveTo(s * 0.30, s * 0.48)
+        chevron.lineTo(s * 0.50, s * 0.68)
+        chevron.lineTo(s * 0.70, s * 0.48)
+        p.drawPath(chevron)
+        p.drawLine(QPointF(s * 0.24, s * 0.82), QPointF(s * 0.76, s * 0.82))
 
     elif name == "disguise":
         top_layer = QPolygonF(
@@ -548,14 +640,14 @@ class BrowserTab(QWebEngineView):
 
 class SettingsDialog(QDialog):
     """
-    Firefox-styled Preferences & Stealth Settings dialog with live preview and persistence.
+    Firefox-styled Preferences, Update Checker & Stealth Settings dialog.
     """
 
     def __init__(self, browser_window: "StealthBrowser"):
         super().__init__(browser_window)
         self.browser_window = browser_window
-        self.setWindowTitle("Browser Settings & Stealth Preferences")
-        self.resize(560, 520)
+        self.setWindowTitle(f"Browser Settings & Stealth Preferences (v{APP_VERSION})")
+        self.resize(570, 580)
         self.setStyleSheet(
             """
             QDialog { background-color: #1C1B22; color: #FBFBFE; }
@@ -625,7 +717,6 @@ class SettingsDialog(QDialog):
             self.cmb_disguise.setCurrentIndex(idx)
         form_stealth.addRow("Taskbar Icon && Title Preset:", self.cmb_disguise)
 
-        # Opacity slider
         opacity_row = QHBoxLayout()
         self.sld_opacity = QSlider(Qt.Orientation.Horizontal)
         self.sld_opacity.setRange(35, 100)
@@ -670,19 +761,29 @@ class SettingsDialog(QDialog):
 
         layout.addWidget(grp_gen)
 
-        # 3. Privacy & Data Management
-        grp_priv = QGroupBox("🔒 Privacy && Browsing Data")
-        priv_layout = QHBoxLayout(grp_priv)
+        # 3. Privacy, Updates & Data Management
+        grp_priv = QGroupBox("🔒 Privacy, Updates && Browsing Data")
+        priv_vbox = QVBoxLayout(grp_priv)
+        priv_vbox.setSpacing(8)
 
+        self.chk_auto_update = QCheckBox(f"Automatically check GitHub for updates on startup (Current: v{APP_VERSION})")
+        self.chk_auto_update.setChecked(cfg.get("check_updates_on_startup", True))
+        priv_vbox.addWidget(self.chk_auto_update)
+
+        priv_layout = QHBoxLayout()
+        btn_check_updates = QPushButton("🔄 Check for Updates")
+        btn_check_updates.clicked.connect(lambda *_: self.browser_window.check_for_updates(manual=True))
         btn_clear_history = QPushButton("Clear History")
         btn_clear_history.clicked.connect(self._clear_history)
         btn_clear_cookies = QPushButton("Clear Cookies && Cache")
         btn_clear_cookies.setObjectName("dangerBtn")
         btn_clear_cookies.clicked.connect(self._clear_cookies_and_cache)
 
+        priv_layout.addWidget(btn_check_updates)
         priv_layout.addWidget(btn_clear_history)
         priv_layout.addWidget(btn_clear_cookies)
         priv_layout.addStretch()
+        priv_vbox.addLayout(priv_layout)
         layout.addWidget(grp_priv)
 
         layout.addStretch()
@@ -723,6 +824,7 @@ class SettingsDialog(QDialog):
         cfg["search_engine"] = self.cmb_search.currentText()
         cfg["default_zoom"] = self.cmb_zoom.currentData()
         cfg["show_bookmarks_bar"] = self.chk_bookmarks_bar.isChecked()
+        cfg["check_updates_on_startup"] = self.chk_auto_update.isChecked()
 
         self.browser_window.apply_settings()
         self.accept()
@@ -742,6 +844,8 @@ class StealthBrowser(QMainWindow):
         self.taskbar_ghost_mode = bool(self.config.get("ghost_taskbar_on_startup", False))
         self.capture_protected = bool(self.config.get("stealth_on_startup", True))
         self._was_maximized = False
+        self._update_thread = None
+        self._latest_update_info = None
 
         # Pre-render Firefox Proton vector icons
         self.icon_back = create_firefox_icon("back")
@@ -752,6 +856,7 @@ class StealthBrowser(QMainWindow):
         self.icon_new_tab = create_firefox_icon("new_tab")
         self.icon_history = create_firefox_icon("history")
         self.icon_settings = create_firefox_icon("settings")
+        self.icon_update = create_firefox_icon("update", "#FFFFFF")
         self.icon_disguise = create_firefox_icon("disguise")
         self.icon_shield_on = create_firefox_icon("shield_on", "#FFFFFF")
         self.icon_shield_off = create_firefox_icon("shield_off", "#FFFFFF")
@@ -804,6 +909,10 @@ class StealthBrowser(QMainWindow):
         # Open initial tab
         home_url = self.config.get("home_url", "https://www.google.com")
         self.add_new_tab(QUrl(home_url), "New Tab")
+
+        # Automatically check for updates on startup if enabled
+        if self.config.get("check_updates_on_startup", True):
+            QTimer.singleShot(2500, lambda: self.check_for_updates(manual=False))
 
     # -------------------------------------------------------------------------
     # User Interface Setup (Firefox Proton Dark Theme Style)
@@ -934,6 +1043,18 @@ class StealthBrowser(QMainWindow):
         act_settings.triggered.connect(lambda *_: self.open_settings_dialog())
         self.nav_bar.addAction(act_settings)
 
+        # Update Available Notification Button (hidden unless a newer release is found on GitHub)
+        self.btn_update = QPushButton(" Update Available")
+        self.btn_update.setIcon(self.icon_update)
+        self.btn_update.setIconSize(QSize(16, 16))
+        self.btn_update.setStyleSheet(
+            "QPushButton { background-color: #0060DF; color: #FFFFFF; font-weight: 600; padding: 5px 10px; border-radius: 6px; }"
+            "QPushButton:hover { background-color: #0250BB; }"
+        )
+        self.btn_update.clicked.connect(lambda *_: self.prompt_update_download())
+        self.btn_update.hide()
+        self.nav_bar.addWidget(self.btn_update)
+
         # Disguise / Taskbar Mode Menu Button
         self.btn_disguise = QToolButton(self)
         self.btn_disguise.setIcon(self.icon_disguise)
@@ -957,6 +1078,8 @@ class StealthBrowser(QMainWindow):
         self.act_ghost_taskbar.setCheckable(True)
         self.act_ghost_taskbar.triggered.connect(self.toggle_taskbar_ghost_mode)
         disguise_menu.addSeparator()
+        act_check_upd = disguise_menu.addAction(f"🔄 Check for Updates (v{APP_VERSION})")
+        act_check_upd.triggered.connect(lambda *_: self.check_for_updates(manual=True))
         act_open_prefs = disguise_menu.addAction("⚙️ Open Full Settings...")
         act_open_prefs.triggered.connect(lambda *_: self.open_settings_dialog())
         self.btn_disguise.setMenu(disguise_menu)
@@ -1049,6 +1172,65 @@ class StealthBrowser(QMainWindow):
         QShortcut(QKeySequence("Ctrl+0"), self, activated=lambda: self.zoom_page(0.0, reset=True))
 
     # -------------------------------------------------------------------------
+    # In-Browser GitHub Update Checker
+    # -------------------------------------------------------------------------
+    def check_for_updates(self, manual: bool = False):
+        if self._update_thread and self._update_thread.isRunning():
+            return
+        if manual:
+            self.status.showMessage("Checking GitHub for updates...", 3000)
+
+        self._update_thread = UpdateCheckerThread()
+        self._update_thread.update_found.connect(
+            lambda ver, url, notes: self._on_update_found(ver, url, notes, manual)
+        )
+        if manual:
+            self._update_thread.up_to_date.connect(self._on_up_to_date)
+            self._update_thread.check_failed.connect(self._on_update_check_failed)
+        self._update_thread.start()
+
+    def _on_update_found(self, latest_ver: str, download_url: str, notes: str, manual: bool):
+        self._latest_update_info = (latest_ver, download_url, notes)
+        self.btn_update.setText(f" Update v{latest_ver}")
+        self.btn_update.setToolTip(f"New version v{latest_ver} is available! Click to view & download.")
+        self.btn_update.show()
+        self.status.showMessage(f"New update available: v{latest_ver}!", 8000)
+        if manual:
+            self.prompt_update_download()
+
+    def _on_up_to_date(self, current_ver: str):
+        QMessageBox.information(
+            self,
+            "Up to Date",
+            f"You are running the latest version of Stealth Browser (v{current_ver}).",
+        )
+
+    def _on_update_check_failed(self, err: str):
+        QMessageBox.warning(
+            self,
+            "Update Check Failed",
+            f"Could not check GitHub Releases:\n{err}",
+        )
+
+    def prompt_update_download(self):
+        if not self._latest_update_info:
+            self.add_new_tab(QUrl(GITHUB_RELEASES_PAGE), "GitHub Releases")
+            return
+        latest_ver, download_url, notes = self._latest_update_info
+        short_notes = (notes[:450] + "...") if len(notes) > 450 else notes
+        ans = QMessageBox.question(
+            self,
+            f"Update Available — v{latest_ver}",
+            f"A new version of Stealth Browser (v{latest_ver}) is available on GitHub!\n"
+            f"(Current version: v{APP_VERSION})\n\n"
+            f"Release Notes:\n{short_notes}\n\n"
+            f"Would you like to download the update now?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if ans == QMessageBox.StandardButton.Yes:
+            self.add_new_tab(QUrl(download_url), f"Update v{latest_ver}")
+
+    # -------------------------------------------------------------------------
     # Screen Capture Protection, Disguise & Settings Application
     # -------------------------------------------------------------------------
     def showEvent(self, event):
@@ -1088,7 +1270,6 @@ class StealthBrowser(QMainWindow):
             prefix = "✓ " if key == mode else "   "
             act.setText(f"{prefix}Disguise: {DISGUISE_PRESETS[key]['label']}")
 
-        # Update Window and Application Icon to match preset
         self.app_icon = create_disguise_icon(mode)
         self.setWindowIcon(self.app_icon)
         if QApplication.instance():
@@ -1116,10 +1297,6 @@ class StealthBrowser(QMainWindow):
             self.setWindowTitle(f"{title or 'New Tab'} — Mozilla Firefox")
 
     def toggle_taskbar_ghost_mode(self, checked: bool):
-        """
-        When enabled, applies Qt.WindowType.Tool so the window disappears from the
-        Windows Taskbar and Alt+Tab switcher while remaining usable on screen.
-        """
         self.taskbar_ghost_mode = checked
         was_max = self.isMaximized()
         geom = self.geometry()
@@ -1472,7 +1649,6 @@ class StealthBrowser(QMainWindow):
 
 
 if __name__ == "__main__":
-    # Load saved disguise preset to set the appropriate Windows AppUserModelID before QApplication
     saved_cfg = StealthBrowser.load_json(SETTINGS_FILE, default={})
     initial_preset = saved_cfg.get("disguise_mode", "autocad")
     preset_info = DISGUISE_PRESETS.get(initial_preset, DISGUISE_PRESETS["autocad"])

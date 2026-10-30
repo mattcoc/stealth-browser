@@ -1,5 +1,6 @@
 # Stealth Browser 🛡️
 
+[![Latest Release](https://img.shields.io/github/v/release/mattcoc/stealth-browser?label=Download%20.EXE&logo=github&color=2ea44f)](https://github.com/mattcoc/stealth-browser/releases/latest)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Engine](https://img.shields.io/badge/Engine-Chromium%20(QtWebEngine)-4285F4?logo=googlechrome&logoColor=white)
@@ -14,10 +15,28 @@ While the browser window is rendered normally on your physical monitor, any scre
 
 ---
 
+## 📥 Download & Quick Start
+
+### Option 1: Direct `.exe` Download (Recommended)
+1. Download **`StealthBrowser.exe`** (or the full standalone `.zip` bundle) from the [**Latest GitHub Release**](https://github.com/mattcoc/stealth-browser/releases/latest).
+2. Double-click **`StealthBrowser.exe`** (disguised with the **Autodesk AutoCAD 2026** icon and metadata).
+
+### Option 2: Run from Source
+```powershell
+git clone https://github.com/mattcoc/stealth-browser.git
+cd stealth-browser
+pip install -r requirements.txt
+python browser.py
+```
+
+---
+
 ## ✨ Key Features
 
 - **🛡️ Hardware-Level Capture Exclusion (`WDA_EXCLUDEFROMCAPTURE`)**
   Uses the official Windows 10 (2004+) / Windows 11 DWM display affinity flag (`0x00000011`) to exclude the browser from all screen capture buffers (`BitBlt`, `DXGI Desktop Duplication`, `Windows.Graphics.Capture`).
+- **🔄 Built-in GitHub Auto-Update Checker**
+  Automatically queries the GitHub Releases API in the background on startup (configurable in Settings). Whenever a new version is published on GitHub, an **`⬇️ Update vX.Y.Z`** button appears directly on the browser's navigation toolbar for one-click downloading.
 - **🎭 Multi-Preset Taskbar Disguise & Ghost Mode**
   - **Built-in Disguise Presets**: Uses an explicit Windows `AppUserModelID` and custom high-DPI vector taskbar icons + window titles to blend into your taskbar as:
     - **Autodesk AutoCAD 2026** (`Autodesk AutoCAD 2026 - [Drawing1.dwg]`)
@@ -42,28 +61,12 @@ While the browser window is rendered normally on your physical monitor, any scre
 
 ---
 
-## 🚀 Quick Start
-
-### Option 1: One-Click Launch (Windows)
-Simply double-click **`run.bat`**.
-On first launch, it will automatically verify or install the required dependencies and start the browser in the background (`pythonw`) without a console window.
-
-### Option 2: Manual Installation via Terminal
-```powershell
-git clone https://github.com/mattcoc/stealth-browser.git
-cd stealth-browser
-pip install -r requirements.txt
-python browser.py
-```
-
----
-
 ## ⌨️ Keyboard Shortcuts
 
 | Shortcut | Action |
 | :--- | :--- |
 | `Alt + Q` | **Boss Key**: Minimize / Restore window immediately |
-| `Ctrl + ,` | Open **Settings & Stealth Preferences** |
+| `Ctrl + ,` | Open **Settings, Updates & Stealth Preferences** |
 | `Ctrl + T` | Open a new tab |
 | `Ctrl + W` | Close the current tab |
 | `Ctrl + L` | Focus and select the address bar |
