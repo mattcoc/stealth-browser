@@ -184,12 +184,15 @@ class WindowProtectionFilter(QObject):
         self.browser_window = browser_window
 
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Type.Show and isinstance(obj, (QMenu, QDialog)):
-            hwnd = int(obj.internalWinId()) if obj.internalWinId() else 0
-            if hwnd:
-                set_window_capture_protection(
-                    hwnd, self.browser_window.capture_protected
-                )
+        try:
+            if event.type() == QEvent.Type.Show and isinstance(obj, (QMenu, QDialog)):
+                hwnd = int(obj.winId())
+                if hwnd:
+                    set_window_capture_protection(
+                        hwnd, self.browser_window.capture_protected
+                    )
+        except Exception:
+            pass
         return super().eventFilter(obj, event)
 
 
