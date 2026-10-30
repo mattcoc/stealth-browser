@@ -35,8 +35,12 @@ from PyQt6.QtWebEngineCore import (
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import (
     QApplication,
+    QCheckBox,
+    QComboBox,
     QDialog,
     QFileDialog,
+    QFormLayout,
+    QGroupBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -45,8 +49,10 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMenu,
+    QMessageBox,
     QProgressBar,
     QPushButton,
+    QSlider,
     QStatusBar,
     QTabWidget,
     QToolBar,
@@ -64,13 +70,60 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "user_data"
 BOOKMARKS_FILE = DATA_DIR / "bookmarks.json"
 HISTORY_FILE = DATA_DIR / "history.json"
+SETTINGS_FILE = DATA_DIR / "settings.json"
+
+SEARCH_ENGINES = {
+    "Google": "https://www.google.com/search?q=",
+    "DuckDuckGo": "https://duckduckgo.com/?q=",
+    "Brave Search": "https://search.brave.com/search?q=",
+    "Bing": "https://www.bing.com/search?q=",
+    "Startpage": "https://www.startpage.com/do/dsearch?query=",
+}
+
+DISGUISE_PRESETS = {
+    "autocad": {
+        "label": "Autodesk AutoCAD 2026",
+        "title": "Autodesk AutoCAD 2026 - [Drawing1.dwg]",
+        "app_id": "Autodesk.AutoCAD.2026.Stealth",
+    },
+    "excel": {
+        "label": "Microsoft Excel",
+        "title": "Book1.xlsx - Excel",
+        "app_id": "Microsoft.Office.Excel.Stealth",
+    },
+    "vscode": {
+        "label": "Visual Studio Code",
+        "title": "main.py - workspace - Visual Studio Code",
+        "app_id": "Microsoft.VisualStudioCode.Stealth",
+    },
+    "notepad": {
+        "label": "Windows Notepad",
+        "title": "notes.txt - Notepad",
+        "app_id": "Microsoft.WindowsNotepad.Stealth",
+    },
+    "dynamic": {
+        "label": "Standard Browser Title",
+        "title": None,
+        "app_id": "Mozilla.Firefox.Stealth",
+    },
+}
+
+DEFAULT_SETTINGS = {
+    "home_url": "https://www.google.com",
+    "search_engine": "Google",
+    "default_zoom": 100,
+    "stealth_on_startup": True,
+    "disguise_mode": "autocad",
+    "ghost_taskbar_on_startup": False,
+    "window_opacity": 100,
+    "show_bookmarks_bar": True,
+}
 
 
 def set_process_app_id(app_id: str = "Autodesk.AutoCAD.2026.Stealth") -> None:
     """
     Sets the explicit AppUserModelID on Windows so the taskbar displays our custom
-    disguise icon (e.g., AutoCAD) instead of grouping under the default Python icon.
-    Must be called before QMainWindow is shown.
+    disguise icon instead of grouping under the default Python executable icon.
     """
     if sys.platform == "win32":
         try:
@@ -95,10 +148,14 @@ def set_window_capture_protection(hwnd: int, enable: bool = True) -> bool:
         return False
 
 
-def create_autocad_icon() -> QIcon:
+def create_disguise_icon(preset: str = "autocad") -> QIcon:
     """
-    Programmatically renders a crisp, multi-resolution AutoCAD-inspired crimson 'A'
-    icon for the Windows Taskbar, Alt+Tab switcher, and window title bar.
+    Programmatically renders high-DPI multi-resolution taskbar icons for each disguise preset:
+    - 'autocad': Crimson 3D geometric 'A' badge
+    - 'excel': Emerald green spreadsheet 'X' badge
+    - 'vscode': Cobalt blue code ribbon badge
+    - 'notepad': Teal/blue notepad page badge
+    - 'dynamic': Firefox-inspired purple/orange globe badge
     """
     icon = QIcon()
     for size in (16, 24, 32, 48, 64, 128, 256):
@@ -112,62 +169,128 @@ def create_autocad_icon() -> QIcon:
         s = float(size)
         margin = s * 0.06
         rect = QRectF(margin, margin, s - 2 * margin, s - 2 * margin)
-
-        # Deep crimson / AutoCAD red 3D gradient background badge
-        grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        grad.setColorAt(0.0, QColor("#E51937"))
-        grad.setColorAt(0.55, QColor("#B80F28"))
-        grad.setColorAt(1.0, QColor("#7A0617"))
-
-        painter.setPen(QPen(QColor("#FF4D67"), max(1.0, s * 0.03)))
-        painter.setBrush(grad)
         radius = s * 0.18
-        painter.drawRoundedRect(rect, radius, radius)
 
-        # Subtle CAD technical grid lines inside badge
-        grid_pen = QPen(QColor(255, 255, 255, 32), max(1.0, s * 0.015))
-        painter.setPen(grid_pen)
-        painter.drawLine(QPointF(s * 0.2, s * 0.5), QPointF(s * 0.8, s * 0.5))
-        painter.drawLine(QPointF(s * 0.5, s * 0.2), QPointF(s * 0.5, s * 0.8))
+        if preset == "excel":
+            grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            grad.setColorAt(0.0, QColor("#21A366"))
+            grad.setColorAt(0.55, QColor("#107C41"))
+            grad.setColorAt(1.0, QColor("#0B532B"))
+            painter.setPen(QPen(QColor("#33C481"), max(1.0, s * 0.03)))
+            painter.setBrush(grad)
+            painter.drawRoundedRect(rect, radius, radius)
 
-        # Geometric architectural 'A' ribbon
-        path = QPainterPath()
-        path.moveTo(s * 0.50, s * 0.17)
-        path.lineTo(s * 0.80, s * 0.81)
-        path.lineTo(s * 0.66, s * 0.81)
-        path.lineTo(s * 0.59, s * 0.65)
-        path.lineTo(s * 0.41, s * 0.65)
-        path.lineTo(s * 0.34, s * 0.81)
-        path.lineTo(s * 0.20, s * 0.81)
-        path.closeSubpath()
+            # Grid lines
+            painter.setPen(QPen(QColor(255, 255, 255, 45), max(1.0, s * 0.02)))
+            painter.drawLine(QPointF(s * 0.25, s * 0.35), QPointF(s * 0.75, s * 0.35))
+            painter.drawLine(QPointF(s * 0.25, s * 0.50), QPointF(s * 0.75, s * 0.50))
+            painter.drawLine(QPointF(s * 0.25, s * 0.65), QPointF(s * 0.75, s * 0.65))
 
-        cutout = QPainterPath()
-        cutout.moveTo(s * 0.50, s * 0.35)
-        cutout.lineTo(s * 0.44, s * 0.53)
-        cutout.lineTo(s * 0.56, s * 0.53)
-        cutout.closeSubpath()
-        path = path.subtracted(cutout)
+            # Bold 'X'
+            pen_x = QPen(QColor("#FFFFFF"), max(2.0, s * 0.11), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen_x)
+            painter.drawLine(QPointF(s * 0.30, s * 0.26), QPointF(s * 0.70, s * 0.74))
+            painter.drawLine(QPointF(s * 0.70, s * 0.26), QPointF(s * 0.30, s * 0.74))
 
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#FFFFFF"))
-        painter.drawPath(path)
+        elif preset == "vscode":
+            grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            grad.setColorAt(0.0, QColor("#24ADF3"))
+            grad.setColorAt(0.6, QColor("#007ACC"))
+            grad.setColorAt(1.0, QColor("#005A9E"))
+            painter.setPen(QPen(QColor("#4FC3F7"), max(1.0, s * 0.03)))
+            painter.setBrush(grad)
+            painter.drawRoundedRect(rect, radius, radius)
 
-        # Right-side 3D bevel shading on the 'A'
-        bevel = QPolygonF(
-            [
-                QPointF(s * 0.50, s * 0.17),
-                QPointF(s * 0.80, s * 0.81),
-                QPointF(s * 0.66, s * 0.81),
-                QPointF(s * 0.50, s * 0.44),
-            ]
-        )
-        painter.setBrush(QColor(220, 225, 235, 95))
-        painter.drawPolygon(bevel)
+            pen_v = QPen(QColor("#FFFFFF"), max(2.0, s * 0.095), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen_v)
+            path = QPainterPath()
+            path.moveTo(s * 0.68, s * 0.24)
+            path.lineTo(s * 0.30, s * 0.62)
+            path.lineTo(s * 0.22, s * 0.50)
+            path.lineTo(s * 0.30, s * 0.38)
+            path.lineTo(s * 0.68, s * 0.76)
+            path.lineTo(s * 0.68, s * 0.24)
+            painter.drawPath(path)
+
+        elif preset == "notepad":
+            grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            grad.setColorAt(0.0, QColor("#4CC2FF"))
+            grad.setColorAt(1.0, QColor("#0067C0"))
+            painter.setPen(QPen(QColor("#75D1FF"), max(1.0, s * 0.03)))
+            painter.setBrush(grad)
+            painter.drawRoundedRect(rect, radius, radius)
+
+            pen_l = QPen(QColor("#FFFFFF"), max(1.5, s * 0.065), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen_l)
+            painter.drawLine(QPointF(s * 0.28, s * 0.34), QPointF(s * 0.72, s * 0.34))
+            painter.drawLine(QPointF(s * 0.28, s * 0.50), QPointF(s * 0.72, s * 0.50))
+            painter.drawLine(QPointF(s * 0.28, s * 0.66), QPointF(s * 0.56, s * 0.66))
+
+        elif preset == "dynamic":
+            grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            grad.setColorAt(0.0, QColor("#FF9500"))
+            grad.setColorAt(0.5, QColor("#E63956"))
+            grad.setColorAt(1.0, QColor("#7542E5"))
+            painter.setPen(QPen(QColor("#FFB74D"), max(1.0, s * 0.03)))
+            painter.setBrush(grad)
+            painter.drawEllipse(rect)
+
+        else:  # Default: 'autocad'
+            grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            grad.setColorAt(0.0, QColor("#E51937"))
+            grad.setColorAt(0.55, QColor("#B80F28"))
+            grad.setColorAt(1.0, QColor("#7A0617"))
+
+            painter.setPen(QPen(QColor("#FF4D67"), max(1.0, s * 0.03)))
+            painter.setBrush(grad)
+            painter.drawRoundedRect(rect, radius, radius)
+
+            grid_pen = QPen(QColor(255, 255, 255, 32), max(1.0, s * 0.015))
+            painter.setPen(grid_pen)
+            painter.drawLine(QPointF(s * 0.2, s * 0.5), QPointF(s * 0.8, s * 0.5))
+            painter.drawLine(QPointF(s * 0.5, s * 0.2), QPointF(s * 0.5, s * 0.8))
+
+            path = QPainterPath()
+            path.moveTo(s * 0.50, s * 0.17)
+            path.lineTo(s * 0.80, s * 0.81)
+            path.lineTo(s * 0.66, s * 0.81)
+            path.lineTo(s * 0.59, s * 0.65)
+            path.lineTo(s * 0.41, s * 0.65)
+            path.lineTo(s * 0.34, s * 0.81)
+            path.lineTo(s * 0.20, s * 0.81)
+            path.closeSubpath()
+
+            cutout = QPainterPath()
+            cutout.moveTo(s * 0.50, s * 0.35)
+            cutout.lineTo(s * 0.44, s * 0.53)
+            cutout.lineTo(s * 0.56, s * 0.53)
+            cutout.closeSubpath()
+            path = path.subtracted(cutout)
+
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("#FFFFFF"))
+            painter.drawPath(path)
+
+            bevel = QPolygonF(
+                [
+                    QPointF(s * 0.50, s * 0.17),
+                    QPointF(s * 0.80, s * 0.81),
+                    QPointF(s * 0.66, s * 0.81),
+                    QPointF(s * 0.50, s * 0.44),
+                ]
+            )
+            painter.setBrush(QColor(220, 225, 235, 95))
+            painter.drawPolygon(bevel)
 
         painter.end()
         icon.addPixmap(pixmap)
 
     return icon
+
+
+# Backwards-compatible alias
+def create_autocad_icon() -> QIcon:
+    return create_disguise_icon("autocad")
 
 
 def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QIcon:
@@ -187,7 +310,6 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
     p.setBrush(Qt.BrushStyle.NoBrush)
 
     if name == "back":
-        # Firefox left arrow: horizontal shaft + 45-degree rounded chevron
         p.drawLine(QPointF(s * 0.78, s * 0.50), QPointF(s * 0.22, s * 0.50))
         chevron = QPainterPath()
         chevron.moveTo(s * 0.46, s * 0.24)
@@ -196,7 +318,6 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
         p.drawPath(chevron)
 
     elif name == "forward":
-        # Firefox right arrow
         p.drawLine(QPointF(s * 0.22, s * 0.50), QPointF(s * 0.78, s * 0.50))
         chevron = QPainterPath()
         chevron.moveTo(s * 0.54, s * 0.24)
@@ -205,9 +326,7 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
         p.drawPath(chevron)
 
     elif name == "reload":
-        # Firefox circular reload arc + crisp top-right arrowhead
         rect = QRectF(s * 0.20, s * 0.20, s * 0.60, s * 0.60)
-        # Qt angles are in 1/16th of a degree, counter-clockwise from 3 o'clock
         p.drawArc(rect, 35 * 16, 295 * 16)
         arrow = QPainterPath()
         arrow.moveTo(s * 0.62, s * 0.17)
@@ -216,7 +335,6 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
         p.drawPath(arrow)
 
     elif name == "home":
-        # Firefox minimalist house outline
         roof = QPainterPath()
         roof.moveTo(s * 0.16, s * 0.48)
         roof.lineTo(s * 0.50, s * 0.18)
@@ -238,7 +356,6 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
         p.drawPath(door)
 
     elif name == "bookmark":
-        # Firefox 5-point star outline
         cx, cy = s * 0.50, s * 0.52
         r_outer = s * 0.34
         r_inner = s * 0.145
@@ -255,12 +372,10 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
         p.drawPath(star)
 
     elif name == "new_tab":
-        # Firefox crisp '+' icon
         p.drawLine(QPointF(s * 0.50, s * 0.22), QPointF(s * 0.50, s * 0.78))
         p.drawLine(QPointF(s * 0.22, s * 0.50), QPointF(s * 0.78, s * 0.50))
 
     elif name == "history":
-        # Firefox history clock icon
         p.drawEllipse(QRectF(s * 0.18, s * 0.18, s * 0.64, s * 0.64))
         hands = QPainterPath()
         hands.moveTo(s * 0.50, s * 0.32)
@@ -268,8 +383,18 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
         hands.lineTo(s * 0.65, s * 0.60)
         p.drawPath(hands)
 
+    elif name == "settings":
+        # Firefox gear / cog icon
+        cx, cy = s * 0.50, s * 0.50
+        p.drawEllipse(QRectF(cx - s * 0.14, cy - s * 0.14, s * 0.28, s * 0.28))
+        p.drawEllipse(QRectF(cx - s * 0.27, cy - s * 0.27, s * 0.54, s * 0.54))
+        for i in range(8):
+            angle = i * (math.pi / 4)
+            p1 = QPointF(cx + s * 0.27 * math.cos(angle), cy + s * 0.27 * math.sin(angle))
+            p2 = QPointF(cx + s * 0.36 * math.cos(angle), cy + s * 0.36 * math.sin(angle))
+            p.drawLine(p1, p2)
+
     elif name == "disguise":
-        # Firefox-style layered mask / CAD compass icon
         top_layer = QPolygonF(
             [
                 QPointF(s * 0.50, s * 0.18),
@@ -292,7 +417,6 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
         p.drawPath(bot_layer)
 
     elif name == "shield_on":
-        # Firefox privacy shield with checkmark
         shield = QPainterPath()
         shield.moveTo(s * 0.50, s * 0.15)
         shield.lineTo(s * 0.80, s * 0.27)
@@ -308,7 +432,6 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
         p.drawPath(check)
 
     elif name == "shield_off":
-        # Shield with diagonal slash (Stealth OFF)
         shield = QPainterPath()
         shield.moveTo(s * 0.50, s * 0.15)
         shield.lineTo(s * 0.80, s * 0.27)
@@ -319,17 +442,14 @@ def create_firefox_icon(name: str, color: str = "#FBFBFE", size: int = 32) -> QI
         p.drawLine(QPointF(s * 0.24, s * 0.24), QPointF(s * 0.76, s * 0.76))
 
     elif name == "search":
-        # Firefox magnifying glass
         p.drawEllipse(QRectF(s * 0.20, s * 0.20, s * 0.46, s * 0.46))
         p.drawLine(QPointF(s * 0.60, s * 0.60), QPointF(s * 0.80, s * 0.80))
 
     elif name == "close":
-        # Crisp close 'X'
         p.drawLine(QPointF(s * 0.28, s * 0.28), QPointF(s * 0.72, s * 0.72))
         p.drawLine(QPointF(s * 0.72, s * 0.28), QPointF(s * 0.28, s * 0.72))
 
     elif name == "globe":
-        # Default tab globe icon
         p.drawEllipse(QRectF(s * 0.18, s * 0.18, s * 0.64, s * 0.64))
         p.drawEllipse(QRectF(s * 0.34, s * 0.18, s * 0.32, s * 0.64))
         p.drawLine(QPointF(s * 0.20, s * 0.50), QPointF(s * 0.80, s * 0.50))
@@ -426,22 +546,201 @@ class BrowserTab(QWebEngineView):
             pass
 
 
-class StealthBrowser(QMainWindow):
-    DISGUISE_TITLES = {
-        "autocad": "Autodesk AutoCAD 2026 - [Drawing1.dwg]",
-        "dynamic": None,
-    }
+class SettingsDialog(QDialog):
+    """
+    Firefox-styled Preferences & Stealth Settings dialog with live preview and persistence.
+    """
 
-    def __init__(self, app_icon: QIcon):
+    def __init__(self, browser_window: "StealthBrowser"):
+        super().__init__(browser_window)
+        self.browser_window = browser_window
+        self.setWindowTitle("Browser Settings & Stealth Preferences")
+        self.resize(560, 520)
+        self.setStyleSheet(
+            """
+            QDialog { background-color: #1C1B22; color: #FBFBFE; }
+            QGroupBox {
+                border: 1px solid #42414D;
+                border-radius: 8px;
+                margin-top: 12px;
+                padding: 14px 12px 10px 12px;
+                color: #00DDFF;
+                font-weight: bold;
+                font-size: 13px;
+            }
+            QGroupBox::title {
+                subcontrol-origin: margin;
+                left: 12px;
+                padding: 0 6px;
+            }
+            QLabel { color: #FBFBFE; font-size: 13px; }
+            QLineEdit, QComboBox {
+                background-color: #2B2A33;
+                color: #FBFBFE;
+                border: 1px solid #52525E;
+                border-radius: 6px;
+                padding: 6px 10px;
+                font-size: 13px;
+            }
+            QCheckBox { color: #FBFBFE; font-size: 13px; spacing: 8px; }
+            QPushButton {
+                background-color: #42414D;
+                color: #FBFBFE;
+                border: none;
+                border-radius: 6px;
+                padding: 7px 16px;
+                font-weight: 600;
+                font-size: 13px;
+            }
+            QPushButton:hover { background-color: #52525E; }
+            QPushButton#primaryBtn { background-color: #0060DF; color: #FFFFFF; }
+            QPushButton#primaryBtn:hover { background-color: #0250BB; }
+            QPushButton#dangerBtn { background-color: #C82333; color: #FFFFFF; }
+            QPushButton#dangerBtn:hover { background-color: #DC3545; }
+            """
+        )
+
+        cfg = self.browser_window.config
+        layout = QVBoxLayout(self)
+        layout.setSpacing(10)
+
+        # 1. Stealth & Disguise Section
+        grp_stealth = QGroupBox("🛡️ Stealth && Taskbar Disguise")
+        form_stealth = QFormLayout(grp_stealth)
+        form_stealth.setSpacing(10)
+
+        self.chk_stealth_startup = QCheckBox("Enable Anti-Capture (WDA_EXCLUDEFROMCAPTURE) on startup")
+        self.chk_stealth_startup.setChecked(cfg.get("stealth_on_startup", True))
+        form_stealth.addRow(self.chk_stealth_startup)
+
+        self.chk_ghost_startup = QCheckBox("Start in Ghost Taskbar Mode (hide from Taskbar && Alt+Tab)")
+        self.chk_ghost_startup.setChecked(cfg.get("ghost_taskbar_on_startup", False))
+        form_stealth.addRow(self.chk_ghost_startup)
+
+        self.cmb_disguise = QComboBox()
+        for key, info in DISGUISE_PRESETS.items():
+            self.cmb_disguise.addItem(info["label"], key)
+        idx = self.cmb_disguise.findData(cfg.get("disguise_mode", "autocad"))
+        if idx >= 0:
+            self.cmb_disguise.setCurrentIndex(idx)
+        form_stealth.addRow("Taskbar Icon && Title Preset:", self.cmb_disguise)
+
+        # Opacity slider
+        opacity_row = QHBoxLayout()
+        self.sld_opacity = QSlider(Qt.Orientation.Horizontal)
+        self.sld_opacity.setRange(35, 100)
+        cur_op = int(cfg.get("window_opacity", 100))
+        self.sld_opacity.setValue(cur_op)
+        self.lbl_opacity = QLabel(f"{cur_op}%")
+        self.lbl_opacity.setMinimumWidth(42)
+        self.sld_opacity.valueChanged.connect(self._on_opacity_preview)
+        opacity_row.addWidget(self.sld_opacity)
+        opacity_row.addWidget(self.lbl_opacity)
+        form_stealth.addRow("Window Opacity:", opacity_row)
+
+        layout.addWidget(grp_stealth)
+
+        # 2. General & Navigation Section
+        grp_gen = QGroupBox("🌐 General && Search Engine")
+        form_gen = QFormLayout(grp_gen)
+        form_gen.setSpacing(10)
+
+        self.inp_home = QLineEdit(cfg.get("home_url", "https://www.google.com"))
+        form_gen.addRow("Home Page URL:", self.inp_home)
+
+        self.cmb_search = QComboBox()
+        for name in SEARCH_ENGINES:
+            self.cmb_search.addItem(name)
+        s_idx = self.cmb_search.findText(cfg.get("search_engine", "Google"))
+        if s_idx >= 0:
+            self.cmb_search.setCurrentIndex(s_idx)
+        form_gen.addRow("Default Search Engine:", self.cmb_search)
+
+        self.cmb_zoom = QComboBox()
+        for z in (75, 80, 90, 100, 110, 125, 150, 175, 200):
+            self.cmb_zoom.addItem(f"{z}%", z)
+        z_idx = self.cmb_zoom.findData(int(cfg.get("default_zoom", 100)))
+        if z_idx >= 0:
+            self.cmb_zoom.setCurrentIndex(z_idx)
+        form_gen.addRow("Default Page Zoom:", self.cmb_zoom)
+
+        self.chk_bookmarks_bar = QCheckBox("Show Bookmarks Toolbar")
+        self.chk_bookmarks_bar.setChecked(cfg.get("show_bookmarks_bar", True))
+        form_gen.addRow(self.chk_bookmarks_bar)
+
+        layout.addWidget(grp_gen)
+
+        # 3. Privacy & Data Management
+        grp_priv = QGroupBox("🔒 Privacy && Browsing Data")
+        priv_layout = QHBoxLayout(grp_priv)
+
+        btn_clear_history = QPushButton("Clear History")
+        btn_clear_history.clicked.connect(self._clear_history)
+        btn_clear_cookies = QPushButton("Clear Cookies && Cache")
+        btn_clear_cookies.setObjectName("dangerBtn")
+        btn_clear_cookies.clicked.connect(self._clear_cookies_and_cache)
+
+        priv_layout.addWidget(btn_clear_history)
+        priv_layout.addWidget(btn_clear_cookies)
+        priv_layout.addStretch()
+        layout.addWidget(grp_priv)
+
+        layout.addStretch()
+
+        # Bottom Action Buttons
+        btn_box = QHBoxLayout()
+        btn_box.addStretch()
+        btn_cancel = QPushButton("Cancel")
+        btn_cancel.clicked.connect(self.reject)
+        btn_save = QPushButton("Save && Apply")
+        btn_save.setObjectName("primaryBtn")
+        btn_save.clicked.connect(self.save_and_apply)
+        btn_box.addWidget(btn_cancel)
+        btn_box.addWidget(btn_save)
+        layout.addLayout(btn_box)
+
+    def _on_opacity_preview(self, value: int):
+        self.lbl_opacity.setText(f"{value}%")
+        self.browser_window.setWindowOpacity(value / 100.0)
+
+    def _clear_history(self):
+        self.browser_window.history.clear()
+        self.browser_window.save_json(HISTORY_FILE, self.browser_window.history)
+        self.browser_window.status.showMessage("Browsing history cleared.", 4000)
+
+    def _clear_cookies_and_cache(self):
+        self.browser_window.profile.cookieStore().deleteAllCookies()
+        self.browser_window.profile.clearHttpCache()
+        self.browser_window.status.showMessage("All cookies and HTTP cache cleared.", 4000)
+
+    def save_and_apply(self):
+        cfg = self.browser_window.config
+        cfg["stealth_on_startup"] = self.chk_stealth_startup.isChecked()
+        cfg["ghost_taskbar_on_startup"] = self.chk_ghost_startup.isChecked()
+        cfg["disguise_mode"] = self.cmb_disguise.currentData()
+        cfg["window_opacity"] = self.sld_opacity.value()
+        cfg["home_url"] = self.inp_home.text().strip() or "https://www.google.com"
+        cfg["search_engine"] = self.cmb_search.currentText()
+        cfg["default_zoom"] = self.cmb_zoom.currentData()
+        cfg["show_bookmarks_bar"] = self.chk_bookmarks_bar.isChecked()
+
+        self.browser_window.apply_settings()
+        self.accept()
+
+
+class StealthBrowser(QMainWindow):
+    def __init__(self, app_icon: QIcon = None):
         super().__init__()
         DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-        self.app_icon = app_icon
+        self.config = {**DEFAULT_SETTINGS, **self.load_json(SETTINGS_FILE, default={})}
+
+        self.disguise_mode = self.config.get("disguise_mode", "autocad")
+        self.app_icon = app_icon or create_disguise_icon(self.disguise_mode)
         self.setWindowIcon(self.app_icon)
 
-        self.disguise_mode = "autocad"
-        self.taskbar_ghost_mode = False
-        self.capture_protected = True
+        self.taskbar_ghost_mode = bool(self.config.get("ghost_taskbar_on_startup", False))
+        self.capture_protected = bool(self.config.get("stealth_on_startup", True))
         self._was_maximized = False
 
         # Pre-render Firefox Proton vector icons
@@ -452,6 +751,7 @@ class StealthBrowser(QMainWindow):
         self.icon_bookmark = create_firefox_icon("bookmark")
         self.icon_new_tab = create_firefox_icon("new_tab")
         self.icon_history = create_firefox_icon("history")
+        self.icon_settings = create_firefox_icon("settings")
         self.icon_disguise = create_firefox_icon("disguise")
         self.icon_shield_on = create_firefox_icon("shield_on", "#FFFFFF")
         self.icon_shield_off = create_firefox_icon("shield_off", "#FFFFFF")
@@ -459,8 +759,8 @@ class StealthBrowser(QMainWindow):
         self.icon_close = create_firefox_icon("close")
         self.icon_globe = create_firefox_icon("globe", "#9AA0A6")
 
-        self.setWindowTitle(self.DISGUISE_TITLES["autocad"])
         self.resize(1280, 820)
+        self.setWindowOpacity(max(0.35, min(1.0, self.config.get("window_opacity", 100) / 100.0)))
 
         # Persistent profile: saves cookies, login sessions, localStorage, and cache to disk
         profile_dir = DATA_DIR / "profile"
@@ -494,9 +794,16 @@ class StealthBrowser(QMainWindow):
 
         self._setup_ui()
         self._setup_shortcuts()
+        self.set_disguise_title_mode(self.disguise_mode)
+
+        if self.taskbar_ghost_mode:
+            self.act_ghost_taskbar.setChecked(True)
+            self.setWindowFlags(self.windowFlags() | Qt.WindowType.Tool)
+            self.btn_disguise.setText(" Ghost Taskbar")
 
         # Open initial tab
-        self.add_new_tab(QUrl("https://www.google.com"), "New Tab")
+        home_url = self.config.get("home_url", "https://www.google.com")
+        self.add_new_tab(QUrl(home_url), "New Tab")
 
     # -------------------------------------------------------------------------
     # User Interface Setup (Firefox Proton Dark Theme Style)
@@ -589,7 +896,7 @@ class StealthBrowser(QMainWindow):
         act_home = QAction(self.icon_home, "", self)
         act_home.setToolTip("Home")
         act_home.triggered.connect(
-            lambda *_: self.current_browser().setUrl(QUrl("https://www.google.com"))
+            lambda *_: self.current_browser().setUrl(QUrl(self.config.get("home_url", "https://www.google.com")))
             if self.current_browser()
             else None
         )
@@ -597,7 +904,7 @@ class StealthBrowser(QMainWindow):
 
         # Address / Search Bar
         self.url_bar = QLineEdit()
-        self.url_bar.setPlaceholderText("Search with Google or enter address")
+        self.url_bar.setPlaceholderText(f"Search with {self.config.get('search_engine', 'Google')} or enter address")
         self.url_bar.returnPressed.connect(self.navigate_to_url)
         self.nav_bar.addWidget(self.url_bar)
 
@@ -610,7 +917,9 @@ class StealthBrowser(QMainWindow):
         # New Tab Button
         act_new_tab = QAction(self.icon_new_tab, "", self)
         act_new_tab.setToolTip("Open a new tab (Ctrl+T)")
-        act_new_tab.triggered.connect(lambda *_: self.add_new_tab(QUrl("https://www.google.com"), "New Tab"))
+        act_new_tab.triggered.connect(
+            lambda *_: self.add_new_tab(QUrl(self.config.get("home_url", "https://www.google.com")), "New Tab")
+        )
         self.nav_bar.addAction(act_new_tab)
 
         # History Button
@@ -618,6 +927,12 @@ class StealthBrowser(QMainWindow):
         act_history.setToolTip("Browsing History (Ctrl+H)")
         act_history.triggered.connect(lambda *_: self.show_history_dialog())
         self.nav_bar.addAction(act_history)
+
+        # Settings Button
+        act_settings = QAction(self.icon_settings, "", self)
+        act_settings.setToolTip("Settings & Stealth Preferences (Ctrl+,)")
+        act_settings.triggered.connect(lambda *_: self.open_settings_dialog())
+        self.nav_bar.addAction(act_settings)
 
         # Disguise / Taskbar Mode Menu Button
         self.btn_disguise = QToolButton(self)
@@ -631,14 +946,19 @@ class StealthBrowser(QMainWindow):
             "QToolButton:hover { background-color: #52525E; }"
         )
         disguise_menu = QMenu(self)
-        self.act_disguise_cad = disguise_menu.addAction("✓ Taskbar Title: Autodesk AutoCAD 2026")
-        self.act_disguise_cad.triggered.connect(lambda *_: self.set_disguise_title_mode("autocad"))
-        self.act_disguise_dyn = disguise_menu.addAction("  Taskbar Title: Normal Browser Title")
-        self.act_disguise_dyn.triggered.connect(lambda *_: self.set_disguise_title_mode("dynamic"))
+        self.disguise_actions = {}
+        for key, info in DISGUISE_PRESETS.items():
+            act = disguise_menu.addAction(f"  Disguise: {info['label']}")
+            act.triggered.connect(lambda *_, k=key: self.set_disguise_title_mode(k))
+            self.disguise_actions[key] = act
+
         disguise_menu.addSeparator()
         self.act_ghost_taskbar = disguise_menu.addAction("👻 Hide Icon from Taskbar & Alt+Tab")
         self.act_ghost_taskbar.setCheckable(True)
         self.act_ghost_taskbar.triggered.connect(self.toggle_taskbar_ghost_mode)
+        disguise_menu.addSeparator()
+        act_open_prefs = disguise_menu.addAction("⚙️ Open Full Settings...")
+        act_open_prefs.triggered.connect(lambda *_: self.open_settings_dialog())
         self.btn_disguise.setMenu(disguise_menu)
         self.nav_bar.addWidget(self.btn_disguise)
 
@@ -647,7 +967,7 @@ class StealthBrowser(QMainWindow):
         self.btn_stealth.setIcon(self.icon_shield_on)
         self.btn_stealth.setIconSize(QSize(16, 16))
         self.btn_stealth.setCheckable(True)
-        self.btn_stealth.setChecked(True)
+        self.btn_stealth.setChecked(self.capture_protected)
         self.btn_stealth.setToolTip(
             "When ON, this window and its popups are invisible to screen capture, OBS, Discord, Veyon, and screenshots.\n"
             "Shortcut: Alt+Q to quickly minimize/restore."
@@ -663,6 +983,8 @@ class StealthBrowser(QMainWindow):
         self.bookmarks_bar.setIconSize(QSize(14, 14))
         self.addToolBar(self.bookmarks_bar)
         self.refresh_bookmarks_bar()
+        if not self.config.get("show_bookmarks_bar", True):
+            self.bookmarks_bar.hide()
 
         # 3. Find in Page Toolbar (Ctrl+F) - hidden by default
         self.find_bar = QToolBar("Find in Page")
@@ -706,13 +1028,18 @@ class StealthBrowser(QMainWindow):
         self.status.addPermanentWidget(self.progress_bar)
 
     def _setup_shortcuts(self):
-        QShortcut(QKeySequence("Ctrl+T"), self, activated=lambda: self.add_new_tab(QUrl("https://www.google.com")))
+        QShortcut(
+            QKeySequence("Ctrl+T"),
+            self,
+            activated=lambda: self.add_new_tab(QUrl(self.config.get("home_url", "https://www.google.com"))),
+        )
         QShortcut(QKeySequence("Ctrl+W"), self, activated=lambda: self.close_tab(self.tabs.currentIndex()))
         QShortcut(QKeySequence("Ctrl+R"), self, activated=lambda: self.current_browser().reload() if self.current_browser() else None)
         QShortcut(QKeySequence("F5"), self, activated=lambda: self.current_browser().reload() if self.current_browser() else None)
         QShortcut(QKeySequence("Ctrl+L"), self, activated=self.focus_url_bar)
         QShortcut(QKeySequence("Ctrl+D"), self, activated=self.bookmark_current_page)
         QShortcut(QKeySequence("Ctrl+H"), self, activated=self.show_history_dialog)
+        QShortcut(QKeySequence("Ctrl+,"), self, activated=self.open_settings_dialog)
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.open_find_bar)
         QShortcut(QKeySequence("Escape"), self, activated=self.on_escape_pressed)
         QShortcut(QKeySequence("Alt+Q"), self, activated=self.boss_key_minimize)
@@ -722,7 +1049,7 @@ class StealthBrowser(QMainWindow):
         QShortcut(QKeySequence("Ctrl+0"), self, activated=lambda: self.zoom_page(0.0, reset=True))
 
     # -------------------------------------------------------------------------
-    # Screen Capture Protection & Disguise Features
+    # Screen Capture Protection, Disguise & Settings Application
     # -------------------------------------------------------------------------
     def showEvent(self, event):
         super().showEvent(event)
@@ -751,18 +1078,38 @@ class StealthBrowser(QMainWindow):
         self.apply_protection()
 
     def set_disguise_title_mode(self, mode: str):
+        if mode not in DISGUISE_PRESETS:
+            mode = "autocad"
         self.disguise_mode = mode
-        if mode == "autocad":
-            self.act_disguise_cad.setText("✓ Taskbar Title: Autodesk AutoCAD 2026")
-            self.act_disguise_dyn.setText("  Taskbar Title: Normal Browser Title")
-        else:
-            self.act_disguise_cad.setText("  Taskbar Title: Autodesk AutoCAD 2026")
-            self.act_disguise_dyn.setText("✓ Taskbar Title: Normal Browser Title")
+        self.config["disguise_mode"] = mode
+        self.save_json(SETTINGS_FILE, self.config)
+
+        for key, act in self.disguise_actions.items():
+            prefix = "✓ " if key == mode else "   "
+            act.setText(f"{prefix}Disguise: {DISGUISE_PRESETS[key]['label']}")
+
+        # Update Window and Application Icon to match preset
+        self.app_icon = create_disguise_icon(mode)
+        self.setWindowIcon(self.app_icon)
+        if QApplication.instance():
+            QApplication.instance().setWindowIcon(self.app_icon)
+
+        short_names = {
+            "autocad": " AutoCAD Mode",
+            "excel": " Excel Mode",
+            "vscode": " VS Code Mode",
+            "notepad": " Notepad Mode",
+            "dynamic": " Standard Mode",
+        }
+        if not self.taskbar_ghost_mode:
+            self.btn_disguise.setText(short_names.get(mode, " Disguise"))
+
         self._refresh_window_title()
 
     def _refresh_window_title(self):
-        if self.disguise_mode == "autocad":
-            self.setWindowTitle(self.DISGUISE_TITLES["autocad"])
+        preset = DISGUISE_PRESETS.get(self.disguise_mode, DISGUISE_PRESETS["autocad"])
+        if preset["title"]:
+            self.setWindowTitle(preset["title"])
         else:
             b = self.current_browser()
             title = b.title() if b else "New Tab"
@@ -782,7 +1129,7 @@ class StealthBrowser(QMainWindow):
             self.btn_disguise.setText(" Ghost Taskbar")
         else:
             self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.Tool)
-            self.btn_disguise.setText(" AutoCAD Mode")
+            self.set_disguise_title_mode(self.disguise_mode)
 
         self.setWindowIcon(self.app_icon)
         self.setGeometry(geom)
@@ -791,8 +1138,30 @@ class StealthBrowser(QMainWindow):
         else:
             self.show()
 
-        # Re-apply capture protection after Qt recreates the native HWND
         QTimer.singleShot(30, self.apply_protection)
+
+    def open_settings_dialog(self):
+        old_opacity = self.windowOpacity()
+        dlg = SettingsDialog(self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            self.setWindowOpacity(old_opacity)
+
+    def apply_settings(self):
+        self.save_json(SETTINGS_FILE, self.config)
+        self.setWindowOpacity(max(0.35, min(1.0, self.config.get("window_opacity", 100) / 100.0)))
+        self.url_bar.setPlaceholderText(
+            f"Search with {self.config.get('search_engine', 'Google')} or enter address"
+        )
+        self.bookmarks_bar.setVisible(bool(self.config.get("show_bookmarks_bar", True)))
+        self.set_disguise_title_mode(self.config.get("disguise_mode", "autocad"))
+
+        default_zoom = self.config.get("default_zoom", 100) / 100.0
+        for i in range(self.tabs.count()):
+            w = self.tabs.widget(i)
+            if w:
+                w.setZoomFactor(default_zoom)
+
+        self.status.showMessage("Settings saved and applied.", 3000)
 
     def boss_key_minimize(self):
         if self.isMinimized():
@@ -812,6 +1181,7 @@ class StealthBrowser(QMainWindow):
     # -------------------------------------------------------------------------
     def add_new_tab(self, qurl: QUrl = None, label: str = "New Tab") -> BrowserTab:
         browser = BrowserTab(self.profile, self)
+        browser.setZoomFactor(self.config.get("default_zoom", 100) / 100.0)
         if qurl and not qurl.isEmpty():
             browser.setUrl(qurl)
 
@@ -835,7 +1205,7 @@ class StealthBrowser(QMainWindow):
         if index < 0 or index >= self.tabs.count():
             return
         if self.tabs.count() <= 1:
-            self.current_browser().setUrl(QUrl("https://www.google.com"))
+            self.current_browser().setUrl(QUrl(self.config.get("home_url", "https://www.google.com")))
             return
         widget: BrowserTab = self.tabs.widget(index)
         self.tabs.removeTab(index)
@@ -883,7 +1253,9 @@ class StealthBrowser(QMainWindow):
                 text = "https://" + text
             q = QUrl(text)
         else:
-            q = QUrl(f"https://www.google.com/search?q={quote_plus(text)}")
+            engine_name = self.config.get("search_engine", "Google")
+            base_search = SEARCH_ENGINES.get(engine_name, SEARCH_ENGINES["Google"])
+            q = QUrl(f"{base_search}{quote_plus(text)}")
 
         if self.current_browser():
             self.current_browser().setUrl(q)
@@ -905,7 +1277,7 @@ class StealthBrowser(QMainWindow):
         if not b:
             return
         if reset:
-            b.setZoomFactor(1.0)
+            b.setZoomFactor(self.config.get("default_zoom", 100) / 100.0)
         else:
             b.setZoomFactor(max(0.25, min(5.0, b.zoomFactor() + delta)))
         self.status.showMessage(f"Zoom: {int(b.zoomFactor() * 100)}%", 2000)
@@ -938,7 +1310,8 @@ class StealthBrowser(QMainWindow):
 
     def exit_html_fullscreen(self):
         self.nav_bar.show()
-        self.bookmarks_bar.show()
+        if self.config.get("show_bookmarks_bar", True):
+            self.bookmarks_bar.show()
         self.tabs.tabBar().show()
         self.status.show()
         if self._was_maximized:
@@ -1099,14 +1472,17 @@ class StealthBrowser(QMainWindow):
 
 
 if __name__ == "__main__":
-    # Must be set before QApplication is initialized so Windows Taskbar uses our custom icon
-    set_process_app_id("Autodesk.AutoCAD.2026.Stealth")
+    # Load saved disguise preset to set the appropriate Windows AppUserModelID before QApplication
+    saved_cfg = StealthBrowser.load_json(SETTINGS_FILE, default={})
+    initial_preset = saved_cfg.get("disguise_mode", "autocad")
+    preset_info = DISGUISE_PRESETS.get(initial_preset, DISGUISE_PRESETS["autocad"])
+    set_process_app_id(preset_info["app_id"])
 
     app = QApplication(sys.argv)
-    autocad_icon = create_autocad_icon()
-    app.setWindowIcon(autocad_icon)
+    initial_icon = create_disguise_icon(initial_preset)
+    app.setWindowIcon(initial_icon)
 
-    window = StealthBrowser(autocad_icon)
+    window = StealthBrowser(initial_icon)
 
     # Global event filter protecting context menus and secondary dialogs
     protection_filter = WindowProtectionFilter(window)

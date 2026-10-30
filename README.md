@@ -3,11 +3,14 @@
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Engine](https://img.shields.io/badge/Engine-Chromium%20(QtWebEngine)-4285F4?logo=googlechrome&logoColor=white)
+![UI](https://img.shields.io/badge/UI-Firefox%20Proton%20Dark-FF7139?logo=firefox&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-**Stealth Browser** is a full-featured, Chromium-based desktop web browser for Windows that leverages the native Win32 Desktop Window Manager (DWM) API (`SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE`) to remain **completely invisible to screen capture, screenshots, and screen-sharing software**.
+**Stealth Browser** is a full-featured, Chromium-based desktop web browser for Windows with a **Firefox Proton Dark UI** that leverages the native Win32 Desktop Window Manager (DWM) API (`SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE`) to remain **completely invisible to screen capture, screenshots, and screen-sharing software**.
 
 While the browser window is rendered normally on your physical monitor, any screen capture tool—such as **OBS Studio, Discord, Microsoft Teams, Zoom, Veyon, or the Windows Snipping Tool (`Win + Shift + S`)**—will see right through the browser to whatever window or desktop wallpaper lies behind it.
+
+![Physical Monitor vs Screen Capture Comparison](assets/hero_comparison.png)
 
 ---
 
@@ -15,20 +18,27 @@ While the browser window is rendered normally on your physical monitor, any scre
 
 - **🛡️ Hardware-Level Capture Exclusion (`WDA_EXCLUDEFROMCAPTURE`)**
   Uses the official Windows 10 (2004+) / Windows 11 DWM display affinity flag (`0x00000011`) to exclude the browser from all screen capture buffers (`BitBlt`, `DXGI Desktop Duplication`, `Windows.Graphics.Capture`).
-- **📐 Taskbar Disguise & Ghost Mode**
-  - **AutoCAD Taskbar Disguise**: Uses an explicit Windows `AppUserModelID` and a vector-rendered crimson **AutoCAD** icon & window title (`Autodesk AutoCAD 2026 - [Drawing1.dwg]`) so the taskbar icon and hover label blend in as CAD software rather(than a browser or Python script).
-  - **👻 Ghost Taskbar Mode**: One-click option in the `📐 AutoCAD Mode` menu to completely hide the browser icon from both the **Windows Taskbar** and the **`Alt + Tab` switcher**.
+- **🎭 Multi-Preset Taskbar Disguise & Ghost Mode**
+  - **Built-in Disguise Presets**: Uses an explicit Windows `AppUserModelID` and custom high-DPI vector taskbar icons + window titles to blend into your taskbar as:
+    - **Autodesk AutoCAD 2026** (`Autodesk AutoCAD 2026 - [Drawing1.dwg]`)
+    - **Microsoft Excel** (`Book1.xlsx - Excel`)
+    - **Visual Studio Code** (`main.py - workspace - Visual Studio Code`)
+    - **Windows Notepad** (`notes.txt - Notepad`)
+  - **👻 Ghost Taskbar Mode**: One-click option to completely hide the browser icon from both the **Windows Taskbar** and the **`Alt + Tab` switcher**.
   - **Boss Key (`Alt + Q`)**: Instantly minimize or restore the window with a single shortcut.
-- **🔒 Child Popup & Context Menu Protection**
-  Includes a global Qt event filter (`WindowProtectionFilter`) that automatically intercepts and protects every secondary window, right-click context menu, `<select>` dropdown, tooltip, and dialog box spawned by the browser.
+- **⚙️ Built-in Preferences & Live Window Opacity (`Ctrl + ,`)**
+  Customize your startup behavior, default search engine (**Google, DuckDuckGo, Brave Search, Bing, Startpage**), default page zoom (`75%–200%`), **live window opacity slider (`35%–100%`)**, bookmarks toolbar visibility, and one-click cookie/cache clearing.
+- **🔒 Child Popup & Dialog Protection**
+  Includes a global Qt event filter (`WindowProtectionFilter`) that automatically applies `WDA_EXCLUDEFROMCAPTURE` to every right-click context menu (`QMenu`) and dialog box (`QDialog`) spawned by the browser.
 - **⚡ Real-Time Stealth Toggle**
   Switch screen-capture invisibility **ON** or **OFF** on the fly with a single click from the navigation toolbar without restarting the browser.
-- **🌐 Full Everyday Chromium Browser**
-  - **Multi-Tab Browsing**: Draggable tabs, `target="_blank"` / `window.open()` popup interception into new tabs, clean media teardown on tab close, and full-screen HTML5 video support (YouTube, Twitch, etc.).
+- **🌐 Full Everyday Chromium Browser with Firefox Proton UI**
+  - **Multi-Tab Browsing**: Floating Proton pill tabs with live website favicons, `target="_blank"` / `window.open()` popup interception into new tabs, clean media teardown on tab close, and full-screen HTML5 video support.
   - **Persistent User Profile**: Automatically saves cookies, login sessions, `localStorage`, and cache locally inside `user_data/` so you stay signed in across restarts.
   - **Bookmarks Bar & History Manager**: One-click bookmarking (`★` / `Ctrl+D`), interactive bookmarks bar, and searchable browsing history (`Ctrl+H`).
   - **Built-in Download Manager**: Native file download handling with progress indicator.
-  - **In-Page Find & Zoom Controls**: Quick text search (`Ctrl+F`) and page scaling (`Ctrl++`, `Ctrl+-`, `Ctrl+0`).
+
+![Settings and Taskbar Disguise Presets](assets/settings_preview.png)
 
 ---
 
@@ -36,7 +46,7 @@ While the browser window is rendered normally on your physical monitor, any scre
 
 ### Option 1: One-Click Launch (Windows)
 Simply double-click **`run.bat`**.
-On first launch, it will automatically install the required dependencies and start the browser in the background (`pythonw`) without a console window.
+On first launch, it will automatically verify or install the required dependencies and start the browser in the background (`pythonw`) without a console window.
 
 ### Option 2: Manual Installation via Terminal
 ```powershell
@@ -53,6 +63,7 @@ python browser.py
 | Shortcut | Action |
 | :--- | :--- |
 | `Alt + Q` | **Boss Key**: Minimize / Restore window immediately |
+| `Ctrl + ,` | Open **Settings & Stealth Preferences** |
 | `Ctrl + T` | Open a new tab |
 | `Ctrl + W` | Close the current tab |
 | `Ctrl + L` | Focus and select the address bar |
@@ -62,7 +73,7 @@ python browser.py
 | `Ctrl + F` | Find text on the current page |
 | `Escape` | Close find bar or exit full-screen video |
 | `Ctrl + +` / `Ctrl + -` | Zoom in / Zoom out |
-| `Ctrl + 0` | Reset zoom to 100% |
+| `Ctrl + 0` | Reset zoom to default |
 
 ---
 
