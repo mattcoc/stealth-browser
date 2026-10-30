@@ -1,0 +1,11 @@
+# Dati utente del browser (cookie, sessioni, cache, cronologia, preferiti)
+user_data/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.env
