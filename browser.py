@@ -4,9 +4,10 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote_plus
 
 from PyQt6.QtCore import QEvent, QObject, QStandardPaths, Qt, QUrl
-from PyQt6.QtGui import QAction, QIcon, QKeySequence, QShortcut
+from PyQt6.QtGui import QAction, QKeySequence, QShortcut
 from PyQt6.QtWebEngineCore import (
     QWebEngineDownloadRequest,
     QWebEnginePage,
@@ -26,7 +27,6 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMenu,
-    QMessageBox,
     QProgressBar,
     QPushButton,
     QStatusBar,
@@ -36,7 +36,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-# Costanti Win32 per SetWindowDisplayAffinity
+# Win32 Display Affinity Constants
 WDA_NONE = 0x00000000
 WDA_EXCLUDEFROMCAPTURE = 0x00000011
 
@@ -48,7 +48,7 @@ HISTORY_FILE = DATA_DIR / "history.json"
 
 def set_window_capture_protection(hwnd: int, enable: bool = True) -> bool:
     """
-    Applica o rimuove WDA_EXCLUDEFROMCAPTURE su qualsiasi HWND del processo corrente.
+    Applies or removes WDA_EXCLUDEFROMCAPTURE on any HWND belonging to the current process.
     """
     if sys.platform != "win32" or not hwnd:
         return False
@@ -59,12 +59,12 @@ def set_window_capture_protection(hwnd: int, enable: bool = True) -> bool:
 
 class WindowProtectionFilter(QObject):
     """
-    Intercetta l'apertura di qualsiasi finestra, menu contestuale (tasto destro),
-    tendina o finestra di dialogo del browser e applica automaticamente
-    WDA_EXCLUDEFROMCAPTURE così nemmeno i menu a tendina vengono catturati.
+    Intercepts the Show event of any top-level window, context menu (right-click),
+    dropdown (<select>), tooltip, or dialog created by the browser and automatically
+    applies WDA_EXCLUDEFROMCAPTURE so child popups are never leaked in screen captures.
     """
 
-    def __init__(self, browser_window):
+    def __init__(self, browser_window: "StealthBrowser"):
         super().__init__()
         self.browser_window = browser_window
 
@@ -79,8 +79,8 @@ class WindowProtectionFilter(QObject):
 
 class BrowserTab(QWebEngineView):
     """
-    Vista Chromium personalizzata che gestisce l'apertura di link target="_blank"
-    e window.open() aprendoli in una nuova scheda del browser.
+    Custom Chromium view that handles target="_blank" and window.open() links
+    by opening them seamlessly inside a new browser tab.
     """
 
     def __init__(self, profile: QWebEngineProfile, main_window: "StealthBrowser"):
@@ -89,7 +89,6 @@ class BrowserTab(QWebEngineView):
         page = QWebEnginePage(profile, self)
         self.setPage(page)
 
-        # Abilita tutte le funzionalità di un browser moderno
         settings = self.settings()
         settings.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
         settings.setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, True)
@@ -102,8 +101,7 @@ class BrowserTab(QWebEngineView):
         page.fullScreenRequested.connect(self.handle_fullscreen)
 
     def createWindow(self, _type):
-        # Quando un sito apre un popup o un link in una nuova scheda (target="_blank")
-        return self.main_window.add_new_tab(QUrl(), "Caricamento...")
+        return self.main_window.add_new_tab(QUrl(), "Loading...")
 
     def handle_fullscreen(self, request):
         request.accept()
@@ -123,14 +121,13 @@ class StealthBrowser(QMainWindow):
         self.capture_protected = True
         self._was_maximized = False
 
-        # Profilo persistente: salva cookie, login, sessioni e cache su disco
+        # Persistent profile: saves cookies, login sessions, localStorage, and cache to disk
         self.profile = QWebEngineProfile("DefaultProfile", self)
         self.profile.setPersistentStoragePath(str(DATA_DIR / "profile"))
         self.profile.setCachePath(str(DATA_DIR / "cache"))
         self.profile.setPersistentCookiesPolicy(
             QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
         )
-        # User-Agent standard di Google Chrome per massima compatibilità coi siti
         self.profile.setHttpUserAgent(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -144,7 +141,7 @@ class StealthBrowser(QMainWindow):
                 {"title": "Google", "url": "https://www.google.com"},
                 {"title": "YouTube", "url": "https://www.youtube.com"},
                 {"title": "ChatGPT", "url": "https://chatgpt.com"},
-                {"title": "Wikipedia", "url": "https://it.wikipedia.org"},
+                {"title": "GitHub", "url": "https://github.com"},
             ],
         )
         self.history = self.load_json(HISTORY_FILE, default=[])
@@ -152,11 +149,11 @@ class StealthBrowser(QMainWindow):
         self._setup_ui()
         self._setup_shortcuts()
 
-        # Apri la scheda iniziale
-        self.add_new_tab(QUrl("https://www.google.com"), "Nuova scheda")
+        # Open initial tab
+        self.add_new_tab(QUrl("https://www.google.com"), "New Tab")
 
     # -------------------------------------------------------------------------
-    # Configurazione Interfaccia Utente
+    # User Interface Setup
     # -------------------------------------------------------------------------
     def _setup_ui(self):
         self.setStyleSheet(
@@ -207,92 +204,91 @@ class StealthBrowser(QMainWindow):
             """
         )
 
-        # 1. Barra di navigazione principale
-        self.nav_bar = QToolBar("Navigazione")
+        # 1. Main Navigation Toolbar
+        self.nav_bar = QToolBar("Navigation")
         self.nav_bar.setMovable(False)
         self.addToolBar(self.nav_bar)
 
         act_back = QAction("◀", self)
-        act_back.setToolTip("Indietro (Alt+Freccia Sinistra)")
+        act_back.setToolTip("Back (Alt+Left)")
         act_back.triggered.connect(lambda: self.current_browser().back() if self.current_browser() else None)
         self.nav_bar.addAction(act_back)
 
         act_forward = QAction("▶", self)
-        act_forward.setToolTip("Avanti (Alt+Freccia Destra)")
+        act_forward.setToolTip("Forward (Alt+Right)")
         act_forward.triggered.connect(lambda: self.current_browser().forward() if self.current_browser() else None)
         self.nav_bar.addAction(act_forward)
 
         act_reload = QAction("⟳", self)
-        act_reload.setToolTip("Ricarica (F5 / Ctrl+R)")
+        act_reload.setToolTip("Reload (F5 / Ctrl+R)")
         act_reload.triggered.connect(lambda: self.current_browser().reload() if self.current_browser() else None)
         self.nav_bar.addAction(act_reload)
 
         act_home = QAction("🏠", self)
-        act_home.setToolTip("Pagina iniziale")
+        act_home.setToolTip("Home")
         act_home.triggered.connect(lambda: self.current_browser().setUrl(QUrl("https://www.google.com")))
         self.nav_bar.addAction(act_home)
 
-        # Barra indirizzi / ricerca
+        # Address / Search Bar
         self.url_bar = QLineEdit()
-        self.url_bar.setPlaceholderText("Cerca su Google o digita un URL...")
+        self.url_bar.setPlaceholderText("Search Google or type a URL...")
         self.url_bar.returnPressed.connect(self.navigate_to_url)
         self.nav_bar.addWidget(self.url_bar)
 
-        # Pulsante Aggiungi ai Preferiti
+        # Add Bookmark Button
         act_bookmark = QAction("★", self)
-        act_bookmark.setToolTip("Aggiungi scheda corrente ai Preferiti (Ctrl+D)")
+        act_bookmark.setToolTip("Bookmark this tab (Ctrl+D)")
         act_bookmark.triggered.connect(self.bookmark_current_page)
         self.nav_bar.addAction(act_bookmark)
 
-        # Pulsante Nuova Scheda
+        # New Tab Button
         act_new_tab = QAction("＋", self)
-        act_new_tab.setToolTip("Nuova scheda (Ctrl+T)")
-        act_new_tab.triggered.connect(lambda: self.add_new_tab(QUrl("https://www.google.com"), "Nuova scheda"))
+        act_new_tab.setToolTip("New Tab (Ctrl+T)")
+        act_new_tab.triggered.connect(lambda: self.add_new_tab(QUrl("https://www.google.com"), "New Tab"))
         self.nav_bar.addAction(act_new_tab)
 
-        # Pulsante Cronologia
+        # History Button
         act_history = QAction("🕒", self)
-        act_history.setToolTip("Cronologia (Ctrl+H)")
+        act_history.setToolTip("History (Ctrl+H)")
         act_history.triggered.connect(self.show_history_dialog)
         self.nav_bar.addAction(act_history)
 
-        # Pulsante Stealth (Invisibilità a Veyon / Screenshot)
-        self.btn_stealth = QPushButton("🛡️ Anti-Cattura: ON")
+        # Stealth Toggle Button (Screen Capture Protection)
+        self.btn_stealth = QPushButton("🛡️ Stealth: ON")
         self.btn_stealth.setCheckable(True)
         self.btn_stealth.setChecked(True)
         self.btn_stealth.setToolTip(
-            "Quando è ON, la finestra e i suoi menu sono invisibili a Veyon, OBS, Teams e screenshot.\n"
-            "Scorciatoia Boss-Key per nascondere/mostrare al volo la finestra: Ctrl+Spazio"
+            "When ON, this window and its popups are invisible to screen capture, OBS, Discord, Veyon, and screenshots."
         )
         self.btn_stealth.clicked.connect(self.toggle_capture_protection)
         self.nav_bar.addWidget(self.btn_stealth)
 
         self.addToolBarBreak()
 
-        # 2. Barra dei Preferiti (Bookmarks Bar)
-        self.bookmarks_bar = QToolBar("Preferiti")
+        # 2. Bookmarks Toolbar
+        self.bookmarks_bar = QToolBar("Bookmarks")
         self.bookmarks_bar.setMovable(False)
         self.addToolBar(self.bookmarks_bar)
         self.refresh_bookmarks_bar()
 
-        # 3. Barra di Ricerca nella pagina (Ctrl+F) - nascosta di default
-        self.find_bar = QToolBar("Trova nella pagina")
+        # 3. Find in Page Toolbar (Ctrl+F) - hidden by default
+        self.find_bar = QToolBar("Find in Page")
         self.find_bar.setMovable(False)
         self.find_input = QLineEdit()
-        self.find_input.setPlaceholderText("Trova nella pagina...")
+        self.find_input.setPlaceholderText("Find in page...")
         self.find_input.setMaximumWidth(280)
         self.find_input.textChanged.connect(self.find_in_page)
         self.find_input.returnPressed.connect(self.find_in_page)
         self.find_bar.addWidget(QLabel("  🔍 "))
         self.find_bar.addWidget(self.find_input)
         btn_close_find = QAction("✕", self)
-        btn_close_find.triggered.connect(self. close_find_bar)
+        btn_close_find.triggered.connect(self.close_find_bar)
         self.find_bar.addAction(btn_close_find)
         self.addToolBarBreak()
         self.addToolBar(self.find_bar)
         self.find_bar.hide()
 
-        # 4. Area centrale con Schede (Tabs)
+        # 4. Central Tabbed Area
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         self.tabs.setTabsClosable(True)
@@ -301,7 +297,7 @@ class StealthBrowser(QMainWindow):
         self.tabs.currentChanged.connect(self.on_tab_changed)
         self.setCentralWidget(self.tabs)
 
-        # 5. Barra di stato e progresso caricamento / download
+        # 5. Status Bar & Loading Progress
         self.status = QStatusBar()
         self.setStatusBar(self.status)
         self.progress_bar = QProgressBar()
@@ -327,7 +323,7 @@ class StealthBrowser(QMainWindow):
         QShortcut(QKeySequence("Ctrl+0"), self, activated=lambda: self.zoom_page(0.0, reset=True))
 
     # -------------------------------------------------------------------------
-    # Protezione Anti-Cattura (SetWindowDisplayAffinity)
+    # Screen Capture Protection (SetWindowDisplayAffinity)
     # -------------------------------------------------------------------------
     def showEvent(self, event):
         super().showEvent(event)
@@ -337,12 +333,12 @@ class StealthBrowser(QMainWindow):
         hwnd = int(self.winId())
         ok = set_window_capture_protection(hwnd, self.capture_protected)
         if self.capture_protected and ok:
-            self.btn_stealth.setText("🛡️ Anti-Cattura: ON")
+            self.btn_stealth.setText("🛡️ Stealth: ON")
             self.btn_stealth.setStyleSheet(
                 "QPushButton { background-color: #1e7e34; color: white; font-weight: bold; padding: 4px 10px; border-radius: 4px; }"
             )
         else:
-            self.btn_stealth.setText("👁️ Anti-Cattura: OFF")
+            self.btn_stealth.setText("👁️ Stealth: OFF")
             self.btn_stealth.setStyleSheet(
                 "QPushButton { background-color: #c82333; color: white; font-weight: bold; padding: 4px 10px; border-radius: 4px; }"
             )
@@ -352,9 +348,9 @@ class StealthBrowser(QMainWindow):
         self.apply_protection()
 
     # -------------------------------------------------------------------------
-    # Gestione Schede e Navigazione
+    # Tab & Navigation Management
     # -------------------------------------------------------------------------
-    def add_new_tab(self, qurl: QUrl = None, label: str = "Nuova scheda") -> BrowserTab:
+    def add_new_tab(self, qurl: QUrl = None, label: str = "New Tab") -> BrowserTab:
         browser = BrowserTab(self.profile, self)
         if qurl and not qurl.isEmpty():
             browser.setUrl(qurl)
@@ -387,16 +383,16 @@ class StealthBrowser(QMainWindow):
         browser = self.current_browser()
         if browser:
             self.update_urlbar(browser.url(), browser)
-            self.setWindowTitle(f"{browser.title() or 'Nuova scheda'} - Chrome")
+            self.setWindowTitle(f"{browser.title() or 'New Tab'} - Chrome")
 
     def on_title_changed(self, title: str, browser: BrowserTab):
         idx = self.tabs.indexOf(browser)
         if idx != -1:
-            short_title = (title[:26] + "…") if len(title) > 26 else (title or "Scheda")
+            short_title = (title[:26] + "…") if len(title) > 26 else (title or "Tab")
             self.tabs.setTabText(idx, short_title)
             self.tabs.setTabToolTip(idx, title)
         if browser == self.current_browser():
-            self.setWindowTitle(f"{title or 'Nuova scheda'} - Chrome")
+            self.setWindowTitle(f"{title or 'New Tab'} - Chrome")
 
     def on_url_changed(self, q: QUrl, browser: BrowserTab):
         self.update_urlbar(q, browser)
@@ -412,13 +408,11 @@ class StealthBrowser(QMainWindow):
         text = self.url_bar.text().strip()
         if not text:
             return
-        # Riconosce se è un URL diretto o una ricerca su Google
         if ("." in text or text.startswith("localhost")) and " " not in text:
             if not text.startswith(("http://", "https://", "file://")):
                 text = "https://" + text
             q = QUrl(text)
         else:
-            from urllib.parse import quote_plus
             q = QUrl(f"https://www.google.com/search?q={quote_plus(text)}")
 
         if self.current_browser():
@@ -445,7 +439,7 @@ class StealthBrowser(QMainWindow):
         self.status.showMessage(f"Zoom: {int(b.zoomFactor() * 100)}%", 2000)
 
     # -------------------------------------------------------------------------
-    # Ricerca nella pagina (Ctrl+F) e Fullscreen video
+    # Find in Page (Ctrl+F) & HTML5 Fullscreen
     # -------------------------------------------------------------------------
     def open_find_bar(self):
         self.find_bar.show()
@@ -480,7 +474,7 @@ class StealthBrowser(QMainWindow):
             self.showNormal()
 
     # -------------------------------------------------------------------------
-    # Preferiti (Bookmarks) e Cronologia (History)
+    # Bookmarks & Browsing History
     # -------------------------------------------------------------------------
     def refresh_bookmarks_bar(self):
         self.bookmarks_bar.clear()
@@ -507,7 +501,7 @@ class StealthBrowser(QMainWindow):
         url = b.url().toString()
         default_title = b.title() or url
         title, ok = QInputDialog.getText(
-            self, "Aggiungi ai Preferiti", "Nome del preferito:", text=default_title
+            self, "Add Bookmark", "Bookmark name:", text=default_title
         )
         if ok and title.strip():
             self.bookmarks.append({"title": title.strip(), "url": url})
@@ -516,8 +510,8 @@ class StealthBrowser(QMainWindow):
 
     def bookmark_context_menu(self, global_pos, index: int):
         menu = QMenu(self)
-        act_open_new = menu.addAction("Apri in una nuova scheda")
-        act_delete = menu.addAction("Rimuovi dai preferiti")
+        act_open_new = menu.addAction("Open in new tab")
+        act_delete = menu.addAction("Remove bookmark")
         chosen = menu.exec(global_pos)
         if chosen == act_open_new:
             self.add_new_tab(QUrl(self.bookmarks[index]["url"]), self.bookmarks[index]["title"])
@@ -539,7 +533,7 @@ class StealthBrowser(QMainWindow):
 
     def show_history_dialog(self):
         dlg = QDialog(self)
-        dlg.setWindowTitle("Cronologia di navigazione")
+        dlg.setWindowTitle("Browsing History")
         dlg.resize(650, 450)
         layout = QVBoxLayout(dlg)
 
@@ -558,11 +552,13 @@ class StealthBrowser(QMainWindow):
         layout.addWidget(list_widget)
 
         btn_row = QHBoxLayout()
-        btn_clear = QPushButton("Cancella tutta la cronologia")
+        btn_clear = QPushButton("Clear Browsing History")
+
         def clear_hist():
             self.history.clear()
             self.save_json(HISTORY_FILE, self.history)
             list_widget.clear()
+
         btn_clear.clicked.connect(clear_hist)
         btn_row.addWidget(btn_clear)
         btn_row.addStretch()
@@ -571,12 +567,12 @@ class StealthBrowser(QMainWindow):
         dlg.exec()
 
     # -------------------------------------------------------------------------
-    # Gestione Download File
+    # Download Manager
     # -------------------------------------------------------------------------
     def on_download_requested(self, download: QWebEngineDownloadRequest):
         default_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
         default_path = os.path.join(default_dir, download.downloadFileName())
-        save_path, _ = QFileDialog.getSaveFileName(self, "Salva file", default_path)
+        save_path, _ = QFileDialog.getSaveFileName(self, "Save File", default_path)
         if not save_path:
             download.cancel()
             return
@@ -585,13 +581,13 @@ class StealthBrowser(QMainWindow):
         download.setDownloadFileName(os.path.basename(save_path))
         download.accept()
 
-        self.status.showMessage(f"Download in corso: {os.path.basename(save_path)}...")
+        self.status.showMessage(f"Downloading: {os.path.basename(save_path)}...")
         download.isFinishedChanged.connect(
-            lambda: self.status.showMessage(f"Download completato: {save_path}", 6000)
+            lambda: self.status.showMessage(f"Download complete: {save_path}", 6000)
         )
 
     # -------------------------------------------------------------------------
-    # Utilità JSON
+    # JSON Persistence Helpers
     # -------------------------------------------------------------------------
     @staticmethod
     def load_json(path: Path, default):
@@ -614,7 +610,7 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = StealthBrowser()
 
-    # Filtro globale che protegge anche menu tasto destro, tendine e finestre secondarie
+    # Global event filter protecting context menus, dropdowns, and secondary popups
     protection_filter = WindowProtectionFilter(window)
     app.installEventFilter(protection_filter)
 

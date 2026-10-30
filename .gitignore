@@ -1,4 +1,4 @@
-# Dati utente del browser (cookie, sessioni, cache, cronologia, preferiti)
+# Browser user data (cookies, sessions, cache, history, bookmarks)
 user_data/
 
 # Python
