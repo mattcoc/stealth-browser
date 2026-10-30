@@ -6,6 +6,11 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote_plus
 
+# Must be configured before importing PyQt6 WebEngine to prevent Chromium sandbox
+# breakpoint (0x80000003) on Windows 11 + Python 3.13
+os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox")
+
 from PyQt6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, QStandardPaths, Qt, QTimer, QUrl
 from PyQt6.QtGui import (
     QAction,
@@ -275,10 +280,8 @@ class StealthBrowser(QMainWindow):
         self.setWindowTitle(self.DISGUISE_TITLES["autocad"])
         self.resize(1280, 820)
 
-        # Persistent profile: saves cookies, login sessions, localStorage, and cache to disk
-        self.profile = QWebEngineProfile("DefaultProfile", self)
-        self.profile.setPersistentStoragePath(str(DATA_DIR / "profile"))
-        self.profile.setCachePath(str(DATA_DIR / "cache"))
+        # Persistent profile: automatically stores cookies, sessions, and cache on disk
+        self.profile = QWebEngineProfile("StealthBrowserProfile", self)
         self.profile.setPersistentCookiesPolicy(
             QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
         )
