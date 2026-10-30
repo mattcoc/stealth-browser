@@ -174,9 +174,9 @@ def create_autocad_icon() -> QIcon:
 
 class WindowProtectionFilter(QObject):
     """
-    Intercepts Show and WinIdChange events of any top-level window, context menu,
-    dropdown (<select>), tooltip, or dialog created by the browser and automatically
-    applies WDA_EXCLUDEFROMCAPTURE so child popups are never leaked in screen captures.
+    Intercepts the Show event of popup menus (QMenu) and dialogs (QDialog)
+    and applies WDA_EXCLUDEFROMCAPTURE without interfering with Chromium's
+    internal D3D render widgets.
     """
 
     def __init__(self, browser_window: "StealthBrowser"):
@@ -184,11 +184,11 @@ class WindowProtectionFilter(QObject):
         self.browser_window = browser_window
 
     def eventFilter(self, obj, event):
-        etype = event.type()
-        if etype in (QEvent.Type.Show, QEvent.Type.WinIdChange) and isinstance(obj, QWidget):
-            if obj.isWindow() and obj.internalWinId():
+        if event.type() == QEvent.Type.Show and isinstance(obj, (QMenu, QDialog)):
+            hwnd = int(obj.internalWinId()) if obj.internalWinId() else 0
+            if hwnd:
                 set_window_capture_protection(
-                    int(obj.internalWinId()), self.browser_window.capture_protected
+                    hwnd, self.browser_window.capture_protected
                 )
         return super().eventFilter(obj, event)
 
