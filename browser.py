@@ -280,8 +280,15 @@ class StealthBrowser(QMainWindow):
         self.setWindowTitle(self.DISGUISE_TITLES["autocad"])
         self.resize(1280, 820)
 
-        # Persistent profile: automatically stores cookies, sessions, and cache on disk
-        self.profile = QWebEngineProfile("StealthBrowserProfile", self)
+        # Persistent profile: saves cookies, login sessions, localStorage, and cache to disk
+        profile_dir = DATA_DIR / "profile"
+        cache_dir = DATA_DIR / "cache"
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+
+        self.profile = QWebEngineProfile("StealthProfile", self)
+        self.profile.setPersistentStoragePath(str(profile_dir))
+        self.profile.setCachePath(str(cache_dir))
         self.profile.setPersistentCookiesPolicy(
             QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
         )
