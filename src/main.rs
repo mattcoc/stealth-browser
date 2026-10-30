@@ -27,6 +27,16 @@ const WS_EX_LAYERED: isize = 0x00080000;
 const WS_EX_TOOLWINDOW: isize = 0x00000080;
 const WS_EX_APPWINDOW: isize = 0x00040000;
 const LWA_ALPHA: u32 = 0x00000002;
+const WM_SETICON: u32 = 0x0080;
+const ICON_SMALL: usize = 0;
+const ICON_BIG: usize = 1;
+const IMAGE_ICON: u32 = 1;
+const LR_LOADFROMFILE: u32 = 0x00000010;
+
+const ICO_AUTOCAD: &[u8] = include_bytes!("../assets/icons/autocad.ico");
+const ICO_EXCEL: &[u8] = include_bytes!("../assets/icons/excel.ico");
+const ICO_VSCODE: &[u8] = include_bytes!("../assets/icons/vscode.ico");
+const ICO_NOTEPAD: &[u8] = include_bytes!("../assets/icons/notepad.ico");
 
 #[cfg(target_os = "windows")]
 #[link(name = "user32")]
@@ -36,6 +46,35 @@ extern "system" {
     fn SetWindowLongPtrW(hwnd: isize, n_index: i32, dw_new_long: isize) -> isize;
     fn SetLayeredWindowAttributes(hwnd: isize, cr_key: u32, b_alpha: u8, dw_flags: u32) -> i32;
     fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
+    fn LoadImageW(hinst: isize, name: *const u16, type_: u32, cx: i32, cy: i32, fu_load: u32) -> isize;
+    fn SendMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> isize;
+}
+
+fn apply_disguise_icon(hwnd: isize, data_dir: &PathBuf, mode: &str) {
+    let icons_dir = data_dir.join("icons");
+    let _ = fs::create_dir_all(&icons_dir);
+    let (fname, bytes) = match mode {
+        "excel" => ("excel.ico", ICO_EXCEL),
+        "vscode" => ("vscode.ico", ICO_VSCODE),
+        "notepad" => ("notepad.ico", ICO_NOTEPAD),
+        _ => ("autocad.ico", ICO_AUTOCAD),
+    };
+    let ico_path = icons_dir.join(fname);
+    if !ico_path.exists() {
+        let _ = fs::write(&ico_path, bytes);
+    }
+    #[cfg(target_os = "windows")]
+    unsafe {
+        let wide: Vec<u16> = ico_path.to_string_lossy().encode_utf16().chain(std::iter::once(0)).collect();
+        let hicon_big = LoadImageW(0, wide.as_ptr(), IMAGE_ICON, 48, 48, LR_LOADFROMFILE);
+        let hicon_small = LoadImageW(0, wide.as_ptr(), IMAGE_ICON, 16, 16, LR_LOADFROMFILE);
+        if hicon_big != 0 {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_big);
+        }
+        if hicon_small != 0 {
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small);
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -276,6 +315,7 @@ fn main() {
         .expect("Failed to create window");
 
     let hwnd = window.hwnd() as isize;
+    apply_disguise_icon(hwnd, &data_dir, &settings.disguise_mode);
     let mut stealth_enabled = true;
     set_capture_protection(hwnd, stealth_enabled);
     if settings.opacity < 100 {
@@ -704,6 +744,7 @@ fn main() {
                                 let prev_ghost = settings.ghost_taskbar;
                                 if let Some(dm) = msg.get("disguise_mode").and_then(|v| v.as_str()) {
                                     settings.disguise_mode = dm.to_string();
+                                    apply_disguise_icon(hwnd, &data_dir, &settings.disguise_mode);
                                 }
                                 if let Some(gt) = msg.get("ghost_taskbar").and_then(|v| v.as_bool()) {
                                     settings.ghost_taskbar = gt;

@@ -233,13 +233,21 @@ def set_window_capture_protection(hwnd: int, enable: bool = True) -> bool:
 
 def create_disguise_icon(preset: str = "autocad") -> QIcon:
     """
-    Programmatically renders high-DPI multi-resolution taskbar icons for each disguise preset:
-    - 'autocad': Crimson 3D geometric 'A' badge
-    - 'excel': Emerald green spreadsheet 'X' badge
-    - 'vscode': Cobalt blue code ribbon badge
-    - 'notepad': Teal/blue notepad page badge
-    - 'dynamic': Firefox-inspired purple/orange globe badge
+    Loads the original extracted .ico file for the requested disguise preset
+    ('autocad', 'excel', 'vscode', 'notepad') from assets/icons/ or %LOCALAPPDATA%,
+    falling back to programmatic rendering if unavailable.
     """
+    script_dir = Path(__file__).resolve().parent
+    candidate_paths = [
+        script_dir / "assets" / "icons" / f"{preset}.ico",
+        DATA_DIR / "icons" / f"{preset}.ico",
+    ]
+    for ico_path in candidate_paths:
+        if ico_path.exists():
+            loaded = QIcon(str(ico_path))
+            if not loaded.isNull():
+                return loaded
+
     icon = QIcon()
     for size in (16, 24, 32, 48, 64, 128, 256):
         pixmap = QPixmap(size, size)
