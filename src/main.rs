@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use tao::{
-    dpi::{LogicalPosition, LogicalSize},
+    dpi::LogicalSize,
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     platform::windows::WindowExtWindows,
@@ -345,7 +345,7 @@ fn main() {
     let chrome_height = if settings.show_bookmarks_bar { 108.0 } else { 80.0 };
     let win_size = window.inner_size().to_logical::<f64>(window.scale_factor());
 
-    let ui_webview = WebViewBuilder::new_with_web_context(&mut web_context)
+    let ui_webview = WebViewBuilder::with_web_context(&mut web_context)
         .with_html(include_str!("ui.html"))
         .with_bounds(Rect {
             position: WryPos::new(0.0, 0.0).into(),
@@ -376,7 +376,7 @@ fn main() {
         let p_nav = prx.clone();
         let p_new = prx.clone();
 
-        WebViewBuilder::new_with_web_context(ctx)
+        WebViewBuilder::with_web_context(ctx)
             .with_url(&url)
             .with_bounds(Rect {
                 position: WryPos::new(0.0, top_offset).into(),
