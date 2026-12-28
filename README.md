@@ -61,6 +61,8 @@ python browser.py
 - **⚙️ Built-in Preferences & Live Window Opacity (`Ctrl + ,`)**
   Customize your startup behavior, default search engine (**Google, DuckDuckGo, Brave Search, Bing, Startpage**), default page zoom (`75%–200%`), **live window opacity slider (`35%–100%`)**, bookmarks toolbar visibility, and one-click cookie/cache clearing.
 
+![Firefox Proton Dark Toolbar](assets/toolbar_preview.png)
+
 ![Settings and Taskbar Disguise Presets](assets/settings_preview.png)
 
 ---

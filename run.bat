@@ -19,6 +19,14 @@ if exist "C:\Program Files\Python313\python.exe" (
     )
 )
 
+echo PyQt6-WebEngine was not found for the detected Python installation.
+echo The following packages are required: see requirements.txt
+set /p INSTALL_DEPS="Install them now with pip? [y/N] "
+if /i not "%INSTALL_DEPS%"=="y" (
+    echo Aborted. Install the dependencies manually, then re-run this script.
+    pause
+    exit /b 1
+)
 echo Installing required packages (PyQt6 and PyQt6-WebEngine)...
 "%PYTHON_EXE%" -m pip install -r "%~dp0requirements.txt"
 if errorlevel 1 (

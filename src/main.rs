@@ -16,7 +16,7 @@ use wry::{
     Rect, WebContext, WebView, WebViewBuilder,
 };
 
-const APP_VERSION: &str = "2.0.0";
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/mattcoc/stealth-browser/releases/latest";
 const GITHUB_RELEASES_URL: &str = "https://github.com/mattcoc/stealth-browser/releases/latest";
 
@@ -48,6 +48,7 @@ extern "system" {
     fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
     fn LoadImageW(hinst: isize, name: *const u16, type_: u32, cx: i32, cy: i32, fu_load: u32) -> isize;
     fn SendMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> isize;
+    fn DestroyIcon(hicon: isize) -> i32;
 }
 
 fn apply_disguise_icon(hwnd: isize, data_dir: &PathBuf, mode: &str) {
@@ -69,10 +70,16 @@ fn apply_disguise_icon(hwnd: isize, data_dir: &PathBuf, mode: &str) {
         let hicon_big = LoadImageW(0, wide.as_ptr(), IMAGE_ICON, 48, 48, LR_LOADFROMFILE);
         let hicon_small = LoadImageW(0, wide.as_ptr(), IMAGE_ICON, 16, 16, LR_LOADFROMFILE);
         if hicon_big != 0 {
-            SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_big);
+            let old = SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_big);
+            if old != 0 {
+                DestroyIcon(old);
+            }
         }
         if hicon_small != 0 {
-            SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small);
+            let old = SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small);
+            if old != 0 {
+                DestroyIcon(old);
+            }
         }
     }
 }
@@ -103,9 +110,13 @@ fn set_window_opacity(hwnd: isize, percent: u8) {
     #[cfg(target_os = "windows")]
     unsafe {
         let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_LAYERED);
-        let alpha = ((percent.clamp(35, 100) as u32 * 255) / 100) as u8;
-        let _ = SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
+        if percent >= 100 {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style & !WS_EX_LAYERED);
+        } else {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_LAYERED);
+            let alpha = ((percent.clamp(35, 100) as u32 * 255) / 100) as u8;
+            let _ = SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
+        }
     }
 }
 
@@ -224,6 +235,7 @@ fn check_github_updates(proxy: EventLoopProxy<UserEvent>) {
     std::thread::spawn(move || {
         if let Ok(resp) = ureq::get(GITHUB_RELEASES_API)
             .set("User-Agent", &format!("StealthBrowser/{}", APP_VERSION))
+            .timeout(std::time::Duration::from_secs(10))
             .call()
         {
             if let Ok(json) = resp.into_json::<serde_json::Value>() {
